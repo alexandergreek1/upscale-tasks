@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UpScale Tasks — Οι Δουλειές μου</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/svg+xml" sizes="192x192" href="icon.svg">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="theme-color" content="#2563eb">
 <style>
@@ -166,6 +166,88 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 .task input[type=checkbox]{width:26px;height:26px;flex:0 0 auto}
 .task .star{flex:0 0 auto;align-self:center}
 .drag-handle{flex:0 0 auto;opacity:.45}
+
+/* Desktop σαν Microsoft To Do Windows: σκοτεινή πλαϊνή μπάρα, φωτο-φόντο, μπάρα προσθήκης κάτω.
+   Μόνο οθόνες >=821px· το κινητό μένει όπως είναι. */
+.pemail{display:none}
+#desktopAdd{display:none}
+@media(min-width:821px){
+  html,body{height:100%}
+  body{overflow:hidden;background:#242424}
+  main{display:grid;grid-template-columns:300px 1fr;gap:0;max-width:none;height:100vh;
+    margin:0;padding:0}
+  /* Πλαϊνή μπάρα */
+  aside{background:#242424;color:#f3f3f3;min-height:0;height:100vh;overflow-y:auto;
+    display:flex;flex-direction:column;padding:16px 12px 12px;border-radius:0}
+  .profile{margin:2px 6px 14px;gap:10px}
+  .avatar{width:40px;height:40px;font-size:15px;background:#2b88d8}
+  .pname{font-size:15px;font-weight:600;color:#fff}
+  .pmail{display:none}
+  .pemail{display:block;color:#c8c8c8;font-size:12px}
+  #search{background:#2b2b2b;border:1px solid #454545;border-radius:4px;color:#fff;
+    padding:8px 10px;font-size:14px;margin-bottom:12px}
+  #search::placeholder{color:#a6a6a6}
+  .sep{border-top-color:#3a3a3a;margin:10px 4px}
+  .nav{gap:1px}
+  .nav button{color:#f3f3f3;font-size:14px;padding:8px 10px;border-radius:4px}
+  .nav button:hover{background:#333}
+  .nav button.active{background:#3b3b3b;color:#fff;font-weight:600}
+  .nav .count{color:#c8c8c8;font-size:13px}
+  .nav .ico{width:22px;margin-right:10px;font-size:16px}
+  .ico-myday{color:#f7c948}.ico-sos{color:#e87aa1}.ico-today{color:#57ab5a}
+  .ico-all{color:#6cb8f5}.ico-done{color:#e06c5b}.ico-late{color:#f0a35e}
+  .ico-archive{color:#a6a6a6}
+  .list-ico{background:transparent!important;color:var(--c,#6cb8f5);width:22px;height:22px;
+    margin-right:10px;font-size:16px;vertical-align:-4px}
+  #newList{position:static;margin-top:auto;padding:12px 10px 6px;color:#f3f3f3;
+    font-size:14px;font-weight:500;text-align:left;width:100%}
+  #newList:hover{background:#333;border-radius:4px}
+  #homeSync{background:#333!important;color:#f3f3f3!important;font-size:14px!important;
+    padding:10px!important;border-radius:4px!important;margin-top:6px!important}
+  #homeSync:hover{background:#3b3b3b!important}
+  #status{color:#a6a6a6;margin:8px 6px 0}
+  /* Κύρια περιοχή */
+  .panel{height:100vh;min-height:0;display:flex;flex-direction:column;
+    padding:26px 34px 22px;border-radius:0;
+    background:linear-gradient(180deg,#2e6b74 0,#5d8f99 34%,#a8b8b0 58%,#d9c3ac 82%,#ecd9c6 100%)!important}
+  .panel h2{font-size:28px;font-weight:600;margin:0}
+  #subheading{font-size:14px;font-weight:400;margin:4px 0 20px;color:#ffffffee}
+  #menuBtn{background:rgba(36,36,36,.55);border-radius:4px;font-size:20px;
+    padding:6px 12px;margin-left:8px}
+  #menuBtn:hover{background:rgba(36,36,36,.8)}
+  #tasks{flex:1;overflow-y:auto;padding-right:4px;scrollbar-width:thin}
+  .task{background:rgba(36,36,36,.88);color:#fff;border-radius:4px;
+    padding:10px 14px!important;margin-bottom:4px;box-shadow:none}
+  .task:hover{background:rgba(45,45,45,.92)}
+  .task .title{font-size:15px;font-weight:500;color:#fff}
+  .task.done .title{color:#a6a6a6}
+  .task .meta{color:#bdbdbd;font-size:12px}
+  .task .badge{color:#bdbdbd}
+  .task .badge.late{color:#ff9d94;font-weight:600}
+  .task .badge.today{color:#9ecbff;font-weight:600}
+  .task input[type=checkbox]{width:20px;height:20px;border:1.5px solid #d0d0d0;background:transparent}
+  .task input[type=checkbox]:checked{background-color:#2b88d8;border-color:#2b88d8;background-size:13px}
+  .task .star{color:#e8e8e8;font-size:19px}
+  .task .star.on{color:#6cb8f5}
+  .drag-handle{color:#9a9a9a;font-size:17px;padding:6px 2px}
+  .steps{color:#d6d6d6;font-size:13px}
+  .empty{color:#fff}
+  /* Μπάρα προσθήκης κάτω, πλήρες πλάτος */
+  #desktopAdd{display:flex;align-items:center;gap:14px;margin-top:14px;
+    background:rgba(36,36,36,.85);border-radius:4px;padding:13px 16px}
+  #desktopAdd .plus{color:#fff;font-size:20px;line-height:1}
+  #desktopAdd input{flex:1;background:transparent;border:0;color:#fff;
+    font-size:15px;padding:0;outline:none}
+  #desktopAdd input::placeholder{color:#d6d6d6}
+  /* Προτάσεις: εικονίδιο πάνω δεξιά, δίπλα στο μενού */
+  #fab{display:none}
+  #suggest{right:86px;top:26px;bottom:auto;width:42px;height:36px;padding:0;
+    border-radius:4px;background:rgba(36,36,36,.55);font-size:0;box-shadow:none}
+  #suggest::after{content:"💡";font-size:17px}
+  #suggest:hover{background:rgba(36,36,36,.8)}
+  form.add.open{background:rgba(36,36,36,.92)}
+  form.add.open input,form.add.open select{background:#2b2b2b;color:#fff;border-color:#454545}
+}
 </style>
 </head>
 <body>
@@ -179,7 +261,7 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   <aside id="home">
     <div class="profile"><div class="avatar">ΑΣ</div>
       <div><div class="pname">Αλέξανδρος Σουρτζής</div>
-      <div class="pmail">UpScale Tasks</div></div></div>
+      <div class="pmail">UpScale Tasks</div><div class="pemail">alexandros.sourtzis@hotmail.com</div></div></div>
     <input id="search" placeholder="Αναζήτηση" aria-label="Αναζήτηση">
     <nav class="nav" id="views"></nav>
     <hr class="sep"><nav class="nav" id="lists"></nav>
@@ -212,9 +294,11 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
       </label>
     </div>
     <div id="tasks"></div>
+    <form id="desktopAdd" autocomplete="off"><span class="plus">+</span>
+      <input id="desktopTitle" placeholder="Προσθήκη εργασίας" aria-label="Προσθήκη εργασίας"></form>
   </section>
 </main>
-<button id="suggest" type="button">💡 Προτάσεις</button>
+<button id="suggest" type="button" title="Προτάσεις">💡 Προτάσεις</button>
 <button id="fab" type="button" aria-label="Νέα δουλειά">+</button>
 
 <dialog id="editDialog">
@@ -396,10 +480,10 @@ function render(){
   const t=today(), open=tasks.filter(x=>!x.done&&!x.archived&&!x.deleted);
   const counts={all:open.length,today:open.filter(x=>x.due===t).length,sos:open.filter(x=>x.sos).length,
     late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay).length,archive:tasks.filter(x=>x.archived).length};
-  const ICONS={myday:"☀️",all:"∞",today:"🗓️",sos:"☆",late:"⏰",done:"✓",archive:"🗄️"};
-  $("views").innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id&&!activeList?"active":""}"><span><span class="ico">${ICONS[id]||""}</span>${label}</span><span class="count">${counts[id]}</span></button>`).join("");
+  const ICONS={myday:"☀",all:"∞",today:"▦",sos:"☆",late:"◷",done:"✓",archive:"▤"};
+  $("views").innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id&&!activeList?"active":""}"><span><span class="ico ico-${id}">${ICONS[id]||""}</span>${label}</span><span class="count">${counts[id]}</span></button>`).join("");
   const LIST_COLORS=["#3b5bdb","#0f766e","#b45309","#be185d","#6d28d9","#15803d","#c2410c","#0369a1"];
-  $("lists").innerHTML=LISTS.map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
+  $("lists").innerHTML=LISTS.map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="--c:${LIST_COLORS[i%LIST_COLORS.length]};background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";document.body.classList.remove("home");render()});
   document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";document.body.classList.remove("home");render()});
   const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο"};
@@ -520,6 +604,17 @@ $("addForm").onsubmit=e=>{
   e.preventDefault();
   tasks.unshift({id:crypto.randomUUID(),title:$("title").value.trim(),due:$("due").value,list:$("list").value,category:$("category").value,sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDay:false,archived:false,deleted:false,updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
   $("title").value="";$("due").value="";$("addForm").classList.remove("open");save();render();
+};
+$("desktopAdd").onsubmit=e=>{
+  e.preventDefault();
+  const title=$("desktopTitle").value.trim();if(!title)return;
+  tasks.unshift({id:crypto.randomUUID(),title,
+    due:(view==="myday"||view==="today")&&!activeList?today():"",
+    list:activeList||(LISTS.includes("Εργασίες")?"Εργασίες":LISTS[0]),
+    category:"Άλλο",sos:view==="sos"&&!activeList,done:false,notes:"",steps:[],
+    repeat:"",reminder:"",myDay:view==="myday"&&!activeList,archived:false,deleted:false,
+    updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
+  $("desktopTitle").value="";save();render();$("desktopTitle").focus();
 };
 $("search").oninput=render;
 $("exportBtn").onclick=()=>{
@@ -672,7 +767,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.3";
+const APP_VERSION="1.4";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
