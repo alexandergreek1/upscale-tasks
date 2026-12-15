@@ -102,6 +102,49 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
   #suggest{right:88px;bottom:24px;padding:11px 16px;font-size:15px}
   dialog{width:calc(100% - 20px)}
 }
+
+/* Όψη Microsoft To Do: καθαρή, mobile-first */
+header{display:none}
+main{margin-top:0;padding-top:0;max-width:1280px}
+aside{background:#fff;border-radius:0;min-height:100vh;padding:22px 14px 90px;position:relative}
+.profile{display:flex;gap:12px;align-items:center;margin:4px 6px 18px}
+.avatar{width:52px;height:52px;border-radius:50%;background:#7c6aae;color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;flex:none}
+.pname{font-size:19px;font-weight:700}.pmail{color:var(--muted);font-size:14px}
+#search{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;
+  padding:10px 6px;margin-bottom:14px;font-size:16px;background:transparent}
+.sep{border:0;border-top:1px solid var(--line);margin:16px 4px}
+.nav button{font-size:17px;padding:11px 10px}
+.nav .ico{font-size:19px}
+.list-ico{display:inline-flex;width:26px;height:26px;border-radius:6px;color:#fff;
+  align-items:center;justify-content:center;margin-right:10px;font-size:15px;vertical-align:-7px}
+#newList{background:transparent;border:0;color:#2563eb;font-size:17px;font-weight:600;
+  position:absolute;left:14px;bottom:22px;padding:8px 6px}
+.panel{min-height:100vh}
+.topbar{display:flex;align-items:flex-start;gap:6px}
+.topbar .titles{flex:1;min-width:0}
+#backBtn,#menuBtn{background:transparent;color:#fff;font-size:28px;line-height:1;
+  padding:10px 8px;flex:none}
+#backBtn{display:none}
+#menu{position:absolute;right:16px;top:74px;background:#fff;border-radius:12px;z-index:9;
+  box-shadow:0 12px 32px #0003;padding:10px;width:min(320px,calc(100% - 32px))}
+#menu .toolbar{display:grid;grid-template-columns:1fr;gap:8px;margin:0}
+#menu .toolbar>*{width:100%;text-align:left}
+form.add{display:none;margin-top:14px}
+form.add.open{display:grid}
+.task{cursor:pointer}
+.task .ghost.small{display:none}
+.drag-handle{opacity:.55}
+#status{margin:14px 6px}
+@media(max-width:820px){
+  main{display:block;padding:0}
+  aside{display:none}
+  body.home aside{display:block}
+  body.home .panel,body.home #fab,body.home #suggest{display:none}
+  #backBtn{display:block}
+  .panel{padding:14px 12px 120px}
+  .panel h2{font-size:32px}
+}
 </style>
 </head>
 <body>
@@ -112,14 +155,21 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
 </header>
 <div id="updateBanner" style="display:none;background:#2563eb;color:#fff;padding:12px 16px;text-align:center;font-weight:700"></div>
 <main>
-  <aside>
-    <h2>Προβολές</h2><nav class="nav" id="views"></nav>
-    <h2 style="margin-top:22px">Λίστες</h2><nav class="nav" id="lists"></nav>
+  <aside id="home">
+    <div class="profile"><div class="avatar">ΑΣ</div>
+      <div><div class="pname">Αλέξανδρος Σουρτζής</div>
+      <div class="pmail">UpScale Tasks</div></div></div>
+    <input id="search" placeholder="Αναζήτηση" aria-label="Αναζήτηση">
+    <nav class="nav" id="views"></nav>
+    <hr class="sep"><nav class="nav" id="lists"></nav>
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
-    <h2 id="heading">Όλες οι δουλειές</h2><p id="subheading"></p>
+    <div class="topbar"><button id="backBtn" type="button" aria-label="Πίσω">←</button>
+      <div class="titles"><h2 id="heading">Η ημέρα μου</h2><p id="subheading"></p></div>
+      <button id="menuBtn" type="button" aria-label="Μενού">⋯</button></div>
+    <div id="menu" hidden></div>
     <form class="add" id="addForm">
       <input id="title" placeholder="Νέα δουλειά…" required autocomplete="off">
       <input id="due" type="date" aria-label="Προθεσμία">
@@ -127,8 +177,7 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
       <select id="category" aria-label="Κατηγορία"></select>
       <button type="submit">Προσθήκη</button>
     </form>
-    <div class="toolbar">
-      <input id="search" placeholder="Αναζήτηση…">
+    <div class="toolbar" id="toolbar">
       <select id="sortMode" aria-label="Ταξινόμηση">
         <option value="manual">Σειρά: δική μου</option>
         <option value="due">Σειρά: ημερομηνία</option>
@@ -163,7 +212,10 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
     <textarea id="eSteps" rows="4" style="font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px"></textarea></label>
   <label>Σημειώσεις
     <textarea id="eNotes" rows="3" style="font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px"></textarea></label>
-  <div style="display:flex;gap:8px;justify-content:flex-end">
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="ghost" id="archiveEdit" type="button">Αρχείο</button>
+    <button class="ghost" id="deleteEdit" type="button" style="color:var(--red)">Διαγραφή</button>
+    <span style="flex:1"></span>
     <button class="ghost" id="closeEdit" type="button">Άκυρο</button>
     <button id="saveEdit" type="button">Αποθήκευση</button>
   </div>
@@ -187,9 +239,9 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
 <script>
 let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles","Local / recurring / bills","Εργασίες"]');
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
-const VIEWS=[["myday","Η Μέρα μου"],["all","Όλες"],["today","Σήμερα"],["sos","SOS"],["late","Ληγμένες"],["done","Ολοκληρωμένες"],["archive","Αρχείο"]];
+const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Athens"});
-let view="all", activeList="";
+let view="myday", activeList="";
 let tasks=JSON.parse(localStorage.getItem("alex-todo-tasks")||"null");
 if(!tasks){
   tasks=[
@@ -322,17 +374,23 @@ function render(){
   const t=today(), open=tasks.filter(x=>!x.done&&!x.archived&&!x.deleted);
   const counts={all:open.length,today:open.filter(x=>x.due===t).length,sos:open.filter(x=>x.sos).length,
     late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay).length,archive:tasks.filter(x=>x.archived).length};
-  const ICONS={myday:"☀️",all:"∞",today:"🗓️",sos:"⭐",late:"⏰",done:"✅",archive:"🗄️"};
+  const ICONS={myday:"☀️",all:"∞",today:"🗓️",sos:"☆",late:"⏰",done:"✓",archive:"🗄️"};
   $("views").innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id&&!activeList?"active":""}"><span><span class="ico">${ICONS[id]||""}</span>${label}</span><span class="count">${counts[id]}</span></button>`).join("");
-  $("lists").innerHTML=LISTS.map(name=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="ico">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
-  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";render()});
-  document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";render()});
+  const LIST_COLORS=["#3b5bdb","#0f766e","#b45309","#be185d","#6d28d9","#15803d","#c2410c","#0369a1"];
+  $("lists").innerHTML=LISTS.map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
+  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";document.body.classList.remove("home");render()});
+  document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";document.body.classList.remove("home");render()});
   const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο"};
   $("heading").textContent=activeList||LABELS[view];
   $("subheading").textContent=view==="myday"&&!activeList
     ? new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Athens"})
     : "";
-  document.querySelector(".panel").classList.toggle("myday",view==="myday"&&!activeList);
+  const panel=document.querySelector(".panel");
+  panel.classList.toggle("myday",view==="myday"&&!activeList);
+  const VIEW_BG={sos:"linear-gradient(180deg,#8a4b6e,#c08aa5 55%,#ecd9e2)",today:"linear-gradient(180deg,#4a6b8a,#7d9bb5 55%,#d7e3ee)",all:"linear-gradient(180deg,#5b7fd4,#7d9bdc 45%,#c9d6f2)",done:"linear-gradient(180deg,#4d7c5f,#7fae8f 55%,#dbe9dd)",late:"linear-gradient(180deg,#9a4a4a,#c07d7d 55%,#eed7d7)",archive:"linear-gradient(180deg,#5c6470,#8a93a5 55%,#dde1e8)"};
+  panel.style.background=(view==="myday"&&!activeList)?"":
+    activeList?`linear-gradient(180deg,${LIST_COLORS[Math.max(0,LISTS.indexOf(activeList))%LIST_COLORS.length]},#c9d6f2 130%)`
+    :(VIEW_BG[view]||VIEW_BG.all);
   const rows=visible();
   $("tasks").innerHTML=rows.length?rows.map(x=>{
     const due=x.due?new Date(x.due+"T12:00:00").toLocaleDateString("el-GR"):"Χωρίς ημερομηνία";
@@ -434,11 +492,12 @@ function render(){
     });
   });
   document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>openEdit(el.dataset.edit));
+  document.querySelectorAll(".task .body").forEach(el=>el.onclick=()=>openEdit(el.closest(".task").dataset.taskId));
 }
 $("addForm").onsubmit=e=>{
   e.preventDefault();
   tasks.unshift({id:crypto.randomUUID(),title:$("title").value.trim(),due:$("due").value,list:$("list").value,category:$("category").value,sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDay:false,archived:false,deleted:false,updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
-  $("title").value="";$("due").value="";save();render();
+  $("title").value="";$("due").value="";$("addForm").classList.remove("open");save();render();
 };
 $("search").oninput=render;
 $("exportBtn").onclick=()=>{
@@ -472,7 +531,17 @@ $("saveSync").onclick=async()=>{
   $("syncDialog").close();
 };
 $("sortMode").onchange=render;
-$("fab").onclick=()=>{window.scrollTo({top:0,behavior:"smooth"});$("title").focus()};
+$("fab").onclick=()=>{const f=$("addForm");f.classList.toggle("open");
+  if(f.classList.contains("open")){window.scrollTo({top:0,behavior:"smooth"});$("title").focus()}};
+$("backBtn").onclick=()=>document.body.classList.add("home");
+$("menuBtn").onclick=()=>{const m=$("menu");m.hidden=!m.hidden};
+document.addEventListener("click",e=>{if(!$("menu").hidden&&!e.target.closest("#menu,#menuBtn"))$("menu").hidden=true});
+$("menu").appendChild($("toolbar"));
+$("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync" type="button">Συγχρονισμός</button><button class="ghost" id="menuPush" type="button">Ειδοποιήσεις</button>');
+$("menuSync").onclick=()=>{$("menu").hidden=true;$("syncBtn").click()};
+$("menuPush").onclick=()=>{$("menu").hidden=true;$("pushBtn").click()};
+$("archiveEdit").onclick=()=>{const x=tasks.find(t=>t.id===editingId);x.archived=!x.archived;x.updatedAt=Date.now();save();render();$("editDialog").close()};
+$("deleteEdit").onclick=()=>{if(confirm("Να διαγραφεί αυτή η δουλειά;")){const x=tasks.find(t=>t.id===editingId);x.deleted=true;x.updatedAt=Date.now();save();render();$("editDialog").close()}};
 $("suggest").onclick=()=>{view="sos";activeList="";render();
   $("status").textContent="Προτάσεις: τα σημαντικά και όσα λήγουν πρώτα."};
 $("newList").onclick=()=>{
@@ -536,6 +605,14 @@ async function autoSync(){
 window.addEventListener("online",autoSync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")autoSync()});
 setInterval(()=>{if(document.visibilityState==="visible")autoSync()},60000);
+// Σύνδεση με έναν σύνδεσμο: #sync=ΔΙΕΥΘΥΝΣΗ|ΚΛΕΙΔΙ αποθηκεύεται και καθαρίζεται από τη διεύθυνση.
+if(location.hash.startsWith("#sync=")){
+  try{
+    const [u,k]=decodeURIComponent(location.hash.slice(6)).split("|");
+    if(u&&k){localStorage.setItem("alex-todo-sync-url",u);localStorage.setItem("alex-todo-sync-key",k);}
+  }catch(e){}
+  history.replaceState(null,"",location.pathname+location.search);
+}
 autoSync();
 $("pushBtn").onclick=async()=>{
   if(NativeNotifications()){
@@ -572,14 +649,6 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-// Σύνδεση με έναν σύνδεσμο: #sync=ΔΙΕΥΘΥΝΣΗ|ΚΛΕΙΔΙ αποθηκεύεται και καθαρίζεται από τη διεύθυνση.
-if(location.hash.startsWith("#sync=")){
-  try{
-    const [u,k]=decodeURIComponent(location.hash.slice(6)).split("|");
-    if(u&&k){localStorage.setItem("alex-todo-sync-url",u);localStorage.setItem("alex-todo-sync-key",k);}
-  }catch(e){}
-  history.replaceState(null,"",location.pathname+location.search);
-}
 const APP_VERSION="1.1";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
