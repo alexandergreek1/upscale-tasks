@@ -110,6 +110,7 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
   <div style="display:flex;gap:8px"><button class="ghost" id="pushBtn" type="button">Ειδοποιήσεις</button>
   <button class="ghost" id="syncBtn" type="button">Συγχρονισμός</button></div>
 </header>
+<div id="updateBanner" style="display:none;background:#2563eb;color:#fff;padding:12px 16px;text-align:center;font-weight:700"></div>
 <main>
   <aside>
     <h2>Προβολές</h2><nav class="nav" id="views"></nav>
@@ -569,6 +570,25 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.
 render();
 scheduleNativeNotifications(false);
 initNativeNotifications();
+
+
+// Σύνδεση με έναν σύνδεσμο: #sync=ΔΙΕΥΘΥΝΣΗ|ΚΛΕΙΔΙ αποθηκεύεται και καθαρίζεται από τη διεύθυνση.
+if(location.hash.startsWith("#sync=")){
+  try{
+    const [u,k]=decodeURIComponent(location.hash.slice(6)).split("|");
+    if(u&&k){localStorage.setItem("alex-todo-sync-url",u);localStorage.setItem("alex-todo-sync-key",k);}
+  }catch(e){}
+  history.replaceState(null,"",location.pathname+location.search);
+}
+const APP_VERSION="1.1";
+fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
+ .then(r=>r.json()).then(v=>{
+   if(v.version&&v.version!==APP_VERSION){
+     const b=$("updateBanner");
+     b.innerHTML=`Υπάρχει νέα έκδοση ${v.version}. <a href="${v.apk}" style="color:#fff;text-decoration:underline">Κατέβασέ την</a> και εγκατέστησέ την από πάνω, χωρίς να χάσεις τίποτα.`;
+     b.style.display="block";
+   }
+ }).catch(()=>{});
 </script>
 </body>
 </html>
