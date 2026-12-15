@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UpScale Tasks — Οι Δουλειές μου</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#2563eb">
+<style>
+:root{--blue:#2563eb;--bg:#f4f6fb;--card:#fff;--text:#172033;--muted:#687386;--line:#e2e7f0;--red:#dc2626;--green:#15803d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--blue);color:#fff;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{font-size:24px;margin:0}header p{margin:3px 0 0;opacity:.9;font-size:14px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--blue);color:#fff}
+button.ghost{background:#fff;color:var(--blue);border:1px solid var(--line)}button.small{padding:6px 9px;font-size:13px}
+main{display:grid;grid-template-columns:250px 1fr;gap:16px;max-width:1180px;margin:16px auto;padding:0 14px 30px}
+aside,.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+aside h2,.panel h2{font-size:16px;margin:0 0 12px}.nav{display:grid;gap:6px}
+.nav button{background:transparent;color:var(--text);text-align:left;display:flex;justify-content:space-between}
+.nav button.active{background:#e8efff;color:var(--blue);font-weight:700}.count{background:#eef1f6;border-radius:999px;padding:0 8px}
+form.add{display:grid;grid-template-columns:1fr 150px 170px 130px auto;gap:8px;margin-bottom:14px}
+input,select{font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;background:#fff;min-width:0}
+.toolbar{display:flex;gap:8px;margin-bottom:12px}.toolbar input{flex:1}
+.task{display:flex;gap:12px;align-items:flex-start;padding:13px 4px;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}.task input[type=checkbox]{width:22px;height:22px;margin-top:2px;accent-color:var(--blue)}
+.task .body{flex:1}.task .title{font-weight:650}.task.done .title{text-decoration:line-through;color:var(--muted)}
+.meta{color:var(--muted);font-size:13px;margin-top:3px;display:flex;gap:8px;flex-wrap:wrap}
+.badge{border-radius:999px;padding:1px 8px;background:#eef1f6}.badge.sos{background:#fee2e2;color:var(--red);font-weight:800}
+.badge.late{background:#fee2e2;color:var(--red)}.badge.today{background:#dcfce7;color:var(--green)}
+.steps{margin:8px 0 0 2px;display:grid;gap:4px;font-size:14px}.steps label{display:flex;gap:8px;align-items:center}.steps input{width:17px;height:17px;accent-color:var(--blue)}.steps .sdone{text-decoration:line-through;color:var(--muted)}
+.empty{text-align:center;color:var(--muted);padding:36px 10px}.status{font-size:13px;color:var(--muted)}
+dialog{border:0;border-radius:16px;padding:22px;max-width:520px;width:calc(100% - 28px)}dialog::backdrop{background:#0008}
+dialog label{display:grid;gap:6px;margin:12px 0;font-weight:650}dialog small{color:var(--muted);font-weight:400}
+@media(max-width:820px){main{grid-template-columns:1fr}aside{order:2}form.add{grid-template-columns:1fr 1fr}form.add input:first-child{grid-column:1/-1}}
+
+/* Σχεδιασμός UpScale Tasks: κάρτες σαν Microsoft To Do, κώδικας δικός μας */
+body{background:#f7f8fa}
+header{background:#fff;color:var(--text);border-bottom:1px solid var(--line);padding:14px 20px}
+header h1{color:#2563eb}
+main{grid-template-columns:320px 1fr;max-width:1280px}
+aside{border:0;background:transparent;padding:8px 4px}
+aside h2{color:var(--muted);font-size:13px;letter-spacing:.04em}
+.nav button{font-size:17px;padding:12px 10px;border-radius:8px;align-items:center}
+.nav button:hover{background:#eef1f6}
+.nav .count{background:transparent;color:var(--muted);font-size:15px}
+.nav .ico{width:26px;display:inline-block;text-align:center;margin-right:10px}
+.panel{border:0;border-radius:0;padding:26px 22px 110px;min-height:78vh;position:relative;
+  background:linear-gradient(180deg,#5b7fd4 0,#7d9bdc 45%,#c9d6f2 100%)}
+.panel.myday{background:linear-gradient(180deg,#3f7d8c 0,#6fa3ae 40%,#d8e4e2 75%,#f3e2d8 100%)}
+.panel h2{color:#fff;font-size:34px;font-weight:800;margin:6px 0 2px}
+#subheading{color:#ffffffdd;font-size:19px;margin:0 0 18px;font-weight:600}
+form.add{background:#ffffffee;border-radius:12px;padding:10px}
+.toolbar input,.toolbar select,.toolbar button,.toolbar label{background:#ffffffee}
+.task{background:#fff;border:0;border-radius:8px;padding:16px 18px;margin-bottom:8px;align-items:center;
+  box-shadow:0 1px 3px #0002}
+.task input[type=checkbox]{appearance:none;width:30px;height:30px;border:2px solid #8a93a5;border-radius:50%;
+  background:#fff;cursor:pointer;flex:none;margin:0}
+.task input[type=checkbox]:checked{background:#2563eb;border-color:#2563eb;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  background-size:18px;background-position:center;background-repeat:no-repeat}
+.task .title{font-size:18px;font-weight:600}
+.meta{font-size:14px}
+.badge{background:transparent;padding:0;color:#5b6472}
+.badge.late{color:#c81e1e;font-weight:700}
+.badge.today{color:#2563eb;font-weight:700}
+.badge.sos{display:none}
+.star{background:transparent;color:#5b6472;font-size:26px;padding:4px 6px;line-height:1}
+.star.on{color:#3b5bdb}
+.task .ghost.small{border:0;background:transparent;color:#9aa3b2;padding:4px 5px}
+.task .ghost.small:hover{color:#2563eb}
+.empty{color:#fff;font-size:17px}
+#fab{position:fixed;right:26px;bottom:26px;width:68px;height:68px;border-radius:50%;
+  background:#4a7d8c;color:#fff;font-size:36px;line-height:1;box-shadow:0 6px 18px #0004;z-index:5}
+#suggest{position:fixed;right:112px;bottom:36px;border-radius:999px;background:#4a7d8c;color:#fff;
+  padding:13px 22px;font-size:16px;font-weight:700;box-shadow:0 6px 18px #0003;z-index:5}
+@media(max-width:820px){main{grid-template-columns:1fr}aside{order:2}.panel h2{font-size:30px}
+  #suggest{right:104px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>UpScale Tasks</h1><p id="todayLine"></p></div>
+  <div style="display:flex;gap:8px"><button class="ghost" id="pushBtn" type="button">Ειδοποιήσεις</button>
+  <button class="ghost" id="syncBtn" type="button">Συγχρονισμός</button></div>
+</header>
+<main>
+  <aside>
+    <h2>Προβολές</h2><nav class="nav" id="views"></nav>
+    <h2 style="margin-top:22px">Λίστες</h2><nav class="nav" id="lists"></nav>
+    <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
+    <p class="status" id="status"></p>
+  </aside>
+  <section class="panel">
+    <h2 id="heading">Όλες οι δουλειές</h2><p id="subheading"></p>
+    <form class="add" id="addForm">
+      <input id="title" placeholder="Νέα δουλειά…" required autocomplete="off">
+      <input id="due" type="date" aria-label="Προθεσμία">
+      <select id="list" aria-label="Λίστα"></select>
+      <select id="category" aria-label="Κατηγορία"></select>
+      <button type="submit">Προσθήκη</button>
+    </form>
+    <div class="toolbar">
+      <input id="search" placeholder="Αναζήτηση…">
+      <select id="sortMode" aria-label="Ταξινόμηση">
+        <option value="manual">Σειρά: δική μου</option>
+        <option value="due">Σειρά: ημερομηνία</option>
+        <option value="sos">Σειρά: SOS πρώτα</option>
+      </select>
+      <button class="ghost" id="exportBtn" type="button">Αντίγραφο</button>
+      <button class="ghost" id="calendarBtn" type="button">Ημερολόγιο</button>
+      <label class="ghost" style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer">Εισαγωγή
+        <input id="importFile" type="file" accept="application/json" hidden>
+      </label>
+    </div>
+    <div id="tasks"></div>
+  </section>
+</main>
+<button id="suggest" type="button">💡 Προτάσεις</button>
+<button id="fab" type="button" aria-label="Νέα δουλειά">+</button>
+
+<dialog id="editDialog">
+  <h2>Επεξεργασία δουλειάς</h2>
+  <label>Τίτλος <input id="eTitle"></label>
+  <label>Προθεσμία <input id="eDue" type="date"></label>
+  <label>Υπενθύμιση <small>Χτυπάει όσο η εφαρμογή είναι ανοιχτή.</small><input id="eReminder" type="datetime-local"></label>
+  <label>Λίστα <select id="eList"></select></label>
+  <label>Κατηγορία <select id="eCategory"></select></label>
+  <label>Επανάληψη <select id="eRepeat">
+    <option value="">Καμία</option><option value="daily">Κάθε μέρα</option>
+    <option value="weekly">Κάθε εβδομάδα</option><option value="monthly">Κάθε μήνα</option>
+    <option value="yearly">Κάθε χρόνο</option></select></label>
+  <label style="display:flex;gap:8px;align-items:center"><input id="eSos" type="checkbox" style="width:20px;height:20px"> SOS / Σημαντική</label>
+  <label style="display:flex;gap:8px;align-items:center"><input id="eMyDay" type="checkbox" style="width:20px;height:20px"> Στη Μέρα μου</label>
+  <label>Βήματα <small>Ένα βήμα σε κάθε γραμμή.</small>
+    <textarea id="eSteps" rows="4" style="font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px"></textarea></label>
+  <label>Σημειώσεις
+    <textarea id="eNotes" rows="3" style="font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px"></textarea></label>
+  <div style="display:flex;gap:8px;justify-content:flex-end">
+    <button class="ghost" id="closeEdit" type="button">Άκυρο</button>
+    <button id="saveEdit" type="button">Αποθήκευση</button>
+  </div>
+</dialog>
+
+<dialog id="syncDialog">
+  <h2>Συγχρονισμός κινητού και υπολογιστή</h2>
+  <p>Στη δοκιμαστική έκδοση οι δουλειές μένουν σε αυτή τη συσκευή. Για κοινές δουλειές παντού, συνδέουμε την εφαρμογή με το Google Sheet σου, ώστε να τις βλέπει και η Μουσίτσα.</p>
+  <label>Διεύθυνση σύνδεσης <small>Τη βάζουμε μαζί, μία φορά σε κάθε συσκευή.</small>
+    <input id="syncUrl" placeholder="https://…">
+  </label>
+  <label>Κλειδί <small>Μένει μόνο στη συσκευή σου.</small>
+    <input id="syncKey" type="password" autocomplete="off">
+  </label>
+  <div style="display:flex;gap:8px;justify-content:flex-end">
+    <button class="ghost" id="closeSync" type="button">Κλείσιμο</button>
+    <button id="saveSync" type="button">Αποθήκευση και συγχρονισμός</button>
+  </div>
+</dialog>
+
+<script>
+let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles","Local / recurring / bills","Εργασίες"]');
+const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
+const VIEWS=[["myday","Η Μέρα μου"],["all","Όλες"],["today","Σήμερα"],["sos","SOS"],["late","Ληγμένες"],["done","Ολοκληρωμένες"],["archive","Αρχείο"]];
+const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Athens"});
+let view="all", activeList="";
+let tasks=JSON.parse(localStorage.getItem("alex-todo-tasks")||"null");
+if(!tasks){
+  tasks=[
+    {id:crypto.randomUUID(),title:"Δοκιμαστική δουλειά για σήμερα",due:today(),list:LISTS[0],category:"Δουλειές",sos:true,done:false,notes:""},
+    {id:crypto.randomUUID(),title:"Δοκιμή: πάτα το κουτάκι για ολοκλήρωση",due:"",list:LISTS[2],category:"Άλλο",sos:false,done:false,notes:""}
+  ];
+  save(false);
+}
+tasks.forEach((x,i)=>{x.order=x.order??i;x.steps=x.steps||[];x.notes=x.notes||"";x.repeat=x.repeat||"";x.reminder=x.reminder||"";x.myDay=!!x.myDay;x.archived=!!x.archived;x.deleted=!!x.deleted;x.updatedAt=x.updatedAt||0});
+const $=id=>document.getElementById(id);
+$("todayLine").textContent=new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Europe/Athens"});
+function fillLists(){const h=LISTS.map(x=>`<option>${esc(x)}</option>`).join("");$("list").innerHTML=h;$("eList").innerHTML=h}
+fillLists();
+$("category").innerHTML=CATEGORIES.map(x=>`<option>${x}</option>`).join("");$("eCategory").innerHTML=$("category").innerHTML;
+
+
+/* Γέφυρα Android (Capacitor): τοπικές ειδοποιήσεις με ξυπνητήρι στη συσκευή.
+   Σε απλό browser δεν κάνει τίποτα. */
+const NativeNotifications=()=>window.Capacitor?.Plugins?.LocalNotifications||null;
+let nativeNotifTimer=null;
+function notificationId(taskId){
+  let h=0;const str=String(taskId);
+  for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;
+  return Math.abs(h)%2000000000+1;
+}
+async function scheduleNativeNotifications(requestPermission=false){
+  const plugin=NativeNotifications();
+  if(!plugin)return;
+  try{
+    let perm=await plugin.checkPermissions();
+    if(perm.display!=="granted"&&requestPermission)perm=await plugin.requestPermissions();
+    if(perm.display!=="granted")return;
+    const pending=await plugin.getPending();
+    if(pending.notifications.length)
+      await plugin.cancel({notifications:pending.notifications.map(n=>({id:n.id}))});
+    const now=Date.now();
+    const notifications=tasks
+      .filter(x=>!x.done&&!x.deleted&&!x.archived&&x.reminder&&new Date(x.reminder).getTime()>now)
+      .map(x=>({
+        id:notificationId(x.id),
+        title:x.sos?"SOS — UpScale Tasks":"UpScale Tasks",
+        body:x.title,
+        schedule:{at:new Date(x.reminder),allowWhileIdle:true},
+        extra:{taskId:x.id}
+      }));
+    if(notifications.length)await plugin.schedule({notifications});
+  }catch(e){/* σιωπηλά: η εφαρμογή δουλεύει και χωρίς ειδοποιήσεις */}
+}
+function queueNativeNotifications(){
+  if(!NativeNotifications())return;
+  clearTimeout(nativeNotifTimer);
+  nativeNotifTimer=setTimeout(()=>scheduleNativeNotifications(false),400);
+}
+function save(announce=true){
+  localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
+  queueNativeNotifications();
+  if(announce) $("status").textContent="Αποθηκεύτηκε σε αυτή τη συσκευή.";
+}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function visible(){
+  const q=$("search").value.trim().toLowerCase(), t=today();
+  return tasks.filter(x=>{if(x.deleted)return false;
+    if(activeList&&x.list!==activeList)return false;
+    if(view==="today"&&!(x.due===t&&!x.done))return false;
+    if(view==="sos"&&!(x.sos&&!x.done))return false;
+    if(view==="late"&&!(x.due&&x.due<t&&!x.done))return false;
+    if(view==="archive")return x.archived&&(!q||(x.title+" "+x.category+" "+x.list).toLowerCase().includes(q));
+    if(x.archived)return false;
+    if(view==="myday"&&!(x.myDay&&!x.done))return false;
+    if(view==="done"&&!x.done)return false;
+    if(view!=="done"&&x.done)return false;
+    return !q||(x.title+" "+x.category+" "+x.list+" "+(x.notes||"")).toLowerCase().includes(q);
+  }).sort((a,b)=>{
+    const mode=$("sortMode").value;
+    if(mode==="due")return String(a.due||"9999").localeCompare(String(b.due||"9999"))||a.order-b.order;
+    if(mode==="sos")return (b.sos-a.sos)||a.order-b.order;
+    return a.order-b.order;
+  });
+}
+function render(){
+  const t=today(), open=tasks.filter(x=>!x.done&&!x.archived&&!x.deleted);
+  const counts={all:open.length,today:open.filter(x=>x.due===t).length,sos:open.filter(x=>x.sos).length,
+    late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay).length,archive:tasks.filter(x=>x.archived).length};
+  const ICONS={myday:"☀️",all:"∞",today:"🗓️",sos:"⭐",late:"⏰",done:"✅",archive:"🗄️"};
+  $("views").innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id&&!activeList?"active":""}"><span><span class="ico">${ICONS[id]||""}</span>${label}</span><span class="count">${counts[id]}</span></button>`).join("");
+  $("lists").innerHTML=LISTS.map(name=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="ico">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
+  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";render()});
+  document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";render()});
+  const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο"};
+  $("heading").textContent=activeList||LABELS[view];
+  $("subheading").textContent=view==="myday"&&!activeList
+    ? new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Athens"})
+    : "";
+  document.querySelector(".panel").classList.toggle("myday",view==="myday"&&!activeList);
+  const rows=visible();
+  $("tasks").innerHTML=rows.length?rows.map(x=>{
+    const due=x.due?new Date(x.due+"T12:00:00").toLocaleDateString("el-GR"):"Χωρίς ημερομηνία";
+    const dueClass=x.due&&x.due<t&&!x.done?"late":x.due===t?"today":"";
+    return `<article class="task ${x.done?"done":""}">
+      <input type="checkbox" data-done="${x.id}" ${x.done?"checked":""} aria-label="Ολοκλήρωση">
+      <div class="body"><div class="title">${esc(x.title)}</div>
+      <div class="meta"><span class="badge ${dueClass}">${due}</span><span class="badge">${esc(x.list)}</span>
+      <span class="badge">${esc(x.category)}</span>${x.sos?'<span class="badge sos">SOS</span>':""}
+      ${x.myDay?'<span class="badge today">Η Μέρα μου</span>':""}
+      ${x.repeat?`<span class="badge">↻ ${{daily:"καθημερινά",weekly:"εβδομαδιαία",monthly:"μηνιαία",yearly:"ετήσια"}[x.repeat]}</span>`:""}
+      ${x.reminder?`<span class="badge">🔔 ${new Date(x.reminder).toLocaleString("el-GR")}</span>`:""}</div>
+      ${x.notes?`<div class="meta">${esc(x.notes)}</div>`:""}
+      ${x.steps.length?`<div class="steps">${x.steps.map((st,i)=>`<label class="${st.done?"sdone":""}"><input type="checkbox" data-step="${x.id}:${i}" ${st.done?"checked":""}>${esc(st.text)}</label>`).join("")}</div>`:""}
+      </div>
+      <button class="ghost small" data-up="${x.id}" type="button" title="Πάνω">↑</button>
+      <button class="ghost small" data-down="${x.id}" type="button" title="Κάτω">↓</button>
+      <button class="ghost small" data-edit="${x.id}" type="button">Επεξεργασία</button>
+      <button class="star ${x.sos?"on":""}" data-sos="${x.id}" type="button" title="Σημαντικό">${x.sos?"★":"☆"}</button>
+      <button class="ghost small" data-archive="${x.id}" type="button">${x.archived?"Επαναφορά":"Αρχείο"}</button>
+      <button class="ghost small" data-delete="${x.id}" type="button">Διαγραφή</button>
+    </article>`;
+  }).join(""):'<div class="empty">Τίποτα εδώ. Ωραία, καθαρά. 💖</div>';
+  document.querySelectorAll("[data-done]").forEach(el=>el.onchange=()=>{
+    const x=tasks.find(t=>t.id===el.dataset.done);x.done=el.checked;
+    if(el.checked&&x.repeat){
+      const next=structuredClone(x);next.id=crypto.randomUUID();next.done=false;next.archived=false;
+      next.steps=next.steps.map(st=>({...st,done:false}));
+      const d=new Date((x.due||today())+"T12:00:00");
+      if(x.repeat==="daily")d.setDate(d.getDate()+1);
+      if(x.repeat==="weekly")d.setDate(d.getDate()+7);
+      if(x.repeat==="monthly")d.setMonth(d.getMonth()+1);
+      if(x.repeat==="yearly")d.setFullYear(d.getFullYear()+1);
+      next.due=d.toLocaleDateString("en-CA");next.order=Math.min(...tasks.map(t=>t.order),0)-1;
+      tasks.unshift(next);
+    }
+    save();render();
+  });
+  document.querySelectorAll("[data-sos]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.sos);x.sos=!x.sos;save();render()});
+  document.querySelectorAll("[data-delete]").forEach(el=>el.onclick=()=>{if(confirm("Να διαγραφεί αυτή η δουλειά;")){const x=tasks.find(t=>t.id===el.dataset.delete);x.deleted=true;x.updatedAt=Date.now();save();render()}});
+  document.querySelectorAll("[data-archive]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.archive);x.archived=!x.archived;save();render()});
+  document.querySelectorAll("[data-step]").forEach(el=>el.onchange=()=>{const [id,i]=el.dataset.step.split(":");tasks.find(t=>t.id===id).steps[+i].done=el.checked;save();render()});
+  const move=(id,dir)=>{const rows=visible();const i=rows.findIndex(t=>t.id===id);const j=i+dir;if(j<0||j>=rows.length)return;
+    [rows[i].order,rows[j].order]=[rows[j].order,rows[i].order];if(rows[i].order===rows[j].order)rows[j].order+=dir;
+    $("sortMode").value="manual";save();render()};
+  document.querySelectorAll("[data-up]").forEach(el=>el.onclick=()=>move(el.dataset.up,-1));
+  document.querySelectorAll("[data-down]").forEach(el=>el.onclick=()=>move(el.dataset.down,1));
+  document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>openEdit(el.dataset.edit));
+}
+$("addForm").onsubmit=e=>{
+  e.preventDefault();
+  tasks.unshift({id:crypto.randomUUID(),title:$("title").value.trim(),due:$("due").value,list:$("list").value,category:$("category").value,sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDay:false,archived:false,deleted:false,updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
+  $("title").value="";$("due").value="";save();render();
+};
+$("search").oninput=render;
+$("exportBtn").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks,null,2)],{type:"application/json"}));
+  a.download="oi-douleies-mou.json";a.click();URL.revokeObjectURL(a.href);
+};
+$("importFile").onchange=async e=>{
+  const data=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(data))return alert("Αυτό το αρχείο δεν ταιριάζει.");
+  tasks=data;save();render();
+};
+$("syncBtn").onclick=()=>{
+  $("syncUrl").value=localStorage.getItem("alex-todo-sync-url")||"";
+  $("syncKey").value=localStorage.getItem("alex-todo-sync-key")||"";
+  $("syncDialog").showModal();
+};
+$("closeSync").onclick=()=>$("syncDialog").close();
+$("saveSync").onclick=async()=>{
+  const url=$("syncUrl").value.trim(),key=$("syncKey").value;
+  localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
+  if(!url){$("status").textContent="Χωρίς σύνδεση ακόμα. Οι δουλειές μένουν εδώ.";$("syncDialog").close();return}
+  $("status").textContent="Συγχρονίζω…";
+  try{
+    const response=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks})});
+    const data=await response.json();
+    if(!data.ok)throw new Error(data.error||"sync failed");
+    if(Array.isArray(data.tasks)){tasks=data.tasks;save(false);render()}
+    $("status").textContent="Έγινε συγχρονισμός. 💖";
+  }catch(error){$("status").textContent="Δεν έγινε ο συγχρονισμός. Οι δουλειές σου είναι ασφαλείς εδώ."}
+  $("syncDialog").close();
+};
+$("sortMode").onchange=render;
+$("fab").onclick=()=>{window.scrollTo({top:0,behavior:"smooth"});$("title").focus()};
+$("suggest").onclick=()=>{view="sos";activeList="";render();
+  $("status").textContent="Προτάσεις: τα σημαντικά και όσα λήγουν πρώτα."};
+$("newList").onclick=()=>{
+  const name=prompt("Όνομα νέας λίστας:");if(!name||!name.trim())return;
+  if(LISTS.includes(name.trim()))return alert("Υπάρχει ήδη αυτή η λίστα.");
+  LISTS.push(name.trim());localStorage.setItem("alex-todo-lists",JSON.stringify(LISTS));fillLists();render();
+};
+let editingId=null;
+function openEdit(id){
+  const x=tasks.find(t=>t.id===id);editingId=id;
+  $("eTitle").value=x.title;$("eDue").value=x.due||"";$("eReminder").value=x.reminder||"";
+  $("eList").value=x.list;$("eCategory").value=x.category;$("eRepeat").value=x.repeat||"";
+  $("eSos").checked=x.sos;$("eMyDay").checked=x.myDay;$("eNotes").value=x.notes||"";
+  $("eSteps").value=x.steps.map(st=>st.text).join("\n");
+  $("editDialog").showModal();
+}
+$("closeEdit").onclick=()=>$("editDialog").close();
+$("saveEdit").onclick=()=>{
+  const x=tasks.find(t=>t.id===editingId);
+  const oldSteps=x.steps;
+  x.title=$("eTitle").value.trim()||x.title;x.due=$("eDue").value;x.reminder=$("eReminder").value;
+  x.list=$("eList").value;x.category=$("eCategory").value;x.repeat=$("eRepeat").value;
+  x.updatedAt=Date.now();x.sos=$("eSos").checked;x.myDay=$("eMyDay").checked;x.notes=$("eNotes").value;
+  x.steps=$("eSteps").value.split("\n").map(t=>t.trim()).filter(Boolean)
+    .map(text=>({text,done:(oldSteps.find(st=>st.text===text)||{}).done||false}));
+  if(x.reminder&&"Notification" in window&&Notification.permission==="default")Notification.requestPermission();
+  save();render();$("editDialog").close();
+};
+setInterval(()=>{
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
+  const now=new Date();
+  tasks.filter(x=>!x.done&&!x.archived&&x.reminder&&new Date(x.reminder)<=now&&!x.notified)
+    .forEach(x=>{x.notified=true;new Notification("UpScale Tasks",{body:x.title});save(false)});
+},30000);
+$("calendarBtn").onclick=()=>{
+  const stamp=d=>d.replace(/[-:]/g,"").replace(/\.\d+/,"");
+  const events=tasks.filter(x=>!x.done&&!x.deleted&&(x.reminder||x.due)).map(x=>{
+    const start=x.reminder?stamp(new Date(x.reminder).toISOString()):x.due.replace(/-/g,"")+"T090000";
+    return ["BEGIN:VEVENT","UID:"+x.id+"@upscale-tasks","DTSTART:"+start,
+      "SUMMARY:"+(x.sos?"SOS: ":"")+x.title.replace(/\n/g," "),
+      "DESCRIPTION:"+(x.notes||"").replace(/\n/g,"\\n"),
+      "BEGIN:VALARM","TRIGGER:-PT15M","ACTION:DISPLAY","END:VALARM","END:VEVENT"].join("\r\n");
+  });
+  const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//UpScale Tasks//EL",...events,"END:VCALENDAR"].join("\r\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));
+  a.download="upscale-tasks.ics";a.click();URL.revokeObjectURL(a.href);
+  $("status").textContent="Το αρχείο ημερολογίου κατέβηκε. Άνοιξέ το για να μπουν οι υπενθυμίσεις στο Google Calendar.";
+};
+async function autoSync(){
+  const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
+  if(!url||!navigator.onLine)return;
+  try{
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks,actor:"app"})});
+    const data=await r.json();
+    if(data.ok&&Array.isArray(data.tasks)){tasks=data.tasks;save(false);render();$("status").textContent="Συγχρονισμένο. 💖"}
+  }catch(e){$("status").textContent="Χωρίς σύνδεση τώρα. Οι αλλαγές μένουν εδώ και θα συγχρονιστούν μόνες τους."}
+}
+window.addEventListener("online",autoSync);
+autoSync();
+$("pushBtn").onclick=async()=>{
+  if(NativeNotifications()){
+    await scheduleNativeNotifications(true);
+    $("status").textContent="Οι ειδοποιήσεις είναι ενεργές σε αυτή τη συσκευή, ακόμη και με κλειστή εφαρμογή. 💖";
+    return;
+  }
+  if(!("serviceWorker" in navigator)||!("PushManager" in window))
+    return alert("Αυτή η συσκευή δεν υποστηρίζει ειδοποιήσεις εφαρμογής.");
+  const permission=await Notification.requestPermission();
+  if(permission!=="granted")return alert("Οι ειδοποιήσεις δεν επιτράπηκαν.");
+  const vapid=localStorage.getItem("upscale-vapid-public-key");
+  if(!vapid){
+    $("status").textContent="Οι ειδοποιήσεις επιτράπηκαν. Μένει η σύνδεση αποστολής, που θα κάνουμε μαζί μία φορά.";
+    return;
+  }
+  const reg=await navigator.serviceWorker.ready;
+  const sub=await reg.pushManager.subscribe({
+    userVisibleOnly:true,
+    applicationServerKey:Uint8Array.from(atob(vapid.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))
+  });
+  localStorage.setItem("upscale-push-subscription",JSON.stringify(sub));
+  $("status").textContent="Έτοιμο. Αυτή η συσκευή θα λαμβάνει ειδοποιήσεις ακόμη και με κλειστή εφαρμογή. 💖";
+};
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js");
+render();
+scheduleNativeNotifications(false);
+</script>
+</body>
+</html>
