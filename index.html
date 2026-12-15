@@ -175,6 +175,7 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
     <nav class="nav" id="views"></nav>
     <hr class="sep"><nav class="nav" id="lists"></nav>
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
+    <button id="homeSync" type="button" style="display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 12px;background:#e8efff;color:#2563eb;border:0;border-radius:10px;font-size:17px;font-weight:700;text-align:left">🔄 Συγχρονισμός</button>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
@@ -550,6 +551,7 @@ $("menuBtn").onclick=()=>{const m=$("menu");m.hidden=!m.hidden};
 document.addEventListener("click",e=>{if(!$("menu").hidden&&!e.target.closest("#menu,#menuBtn"))$("menu").hidden=true});
 $("menu").appendChild($("toolbar"));
 $("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync" type="button">Συγχρονισμός</button><button class="ghost" id="menuPush" type="button">Ειδοποιήσεις</button>');
+$("homeSync").onclick=()=>$("syncBtn").click();
 $("menuSync").onclick=()=>{$("menu").hidden=true;$("syncBtn").click()};
 $("menuPush").onclick=()=>{$("menu").hidden=true;$("pushBtn").click()};
 $("archiveEdit").onclick=()=>{const x=tasks.find(t=>t.id===editingId);x.archived=!x.archived;x.updatedAt=Date.now();save();render();$("editDialog").close()};
@@ -661,7 +663,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.1";
+const APP_VERSION="1.2";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
