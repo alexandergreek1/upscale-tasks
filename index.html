@@ -194,8 +194,9 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   .nav button.active{background:#3b3b3b;color:#fff;font-weight:600}
   .nav .count{color:#c8c8c8;font-size:13px}
   .nav .ico{width:22px;margin-right:10px;font-size:16px}
-  .ico-myday{color:#f7c948}.ico-sos{color:#e87aa1}.ico-today{color:#57ab5a}
-  .ico-all{color:#6cb8f5}.ico-done{color:#e06c5b}.ico-late{color:#f0a35e}
+  .ico-myday{color:#f7c948}.ico-sos{color:#e87aa1}.ico-today{color:#3aa6a0}
+  .ico-all{color:#e06c5b}.ico-done{color:#e06c5b}.ico-late{color:#f0a35e}
+  .ico-flagged{color:#e06c5b}.ico-tasks{color:#6cb8f5}
   .ico-archive{color:#a6a6a6}
   .list-ico{background:transparent!important;color:var(--c,#6cb8f5);width:22px;height:22px;
     margin-right:10px;font-size:16px;vertical-align:-4px}
@@ -247,6 +248,80 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   #suggest:hover{background:rgba(36,36,36,.8)}
   form.add.open{background:rgba(36,36,36,.92)}
   form.add.open input,form.add.open select{background:#2b2b2b;color:#fff;border-color:#454545}
+}
+
+/* Προτάσεις σαν Microsoft To Do: η λάμπα ανοίγει πάνελ προτάσεων για τη Μέρα μου.
+   Desktop: σκοτεινό πάνελ δεξιά. Κινητό: bottom sheet μισό, σύρσιμο για πλήρη οθόνη. */
+#suggestBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:19;opacity:0;pointer-events:none;transition:opacity .25s}
+body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
+#suggestPanel{position:fixed;z-index:20;background:#242424;color:#f3f3f3;display:flex;flex-direction:column;
+  box-shadow:-8px 0 28px rgba(0,0,0,.35);visibility:hidden}
+#suggestPanel.open{visibility:visible}
+.suggest-head{display:flex;align-items:center;gap:10px;padding:16px 18px 8px;flex:none}
+.suggest-head h2{font-size:20px;font-weight:600;margin:0;flex:1;color:#fff}
+#suggestClose{background:transparent;color:#fff;font-size:20px;line-height:1;padding:8px;border-radius:4px}
+#suggestClose:hover{background:#3b3b3b}
+.suggest-handle{display:none}
+#suggestBody{overflow-y:auto;padding:6px 18px calc(env(safe-area-inset-bottom) + 22px);scrollbar-width:thin}
+.suggest-group{font-size:15px;font-weight:700;color:#fff;margin:20px 0 4px}
+.suggest-group:first-child{margin-top:8px}
+.suggest-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid #3a3a3a}
+.suggest-circle{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d0d0;background:transparent;padding:0;margin-top:2px}
+.suggest-circle:hover{border-color:#6cb8f5;background:rgba(108,184,245,.15)}
+.suggest-main{flex:1;min-width:0}
+.suggest-title{font-size:15px;line-height:1.35;color:#fff;overflow-wrap:anywhere}
+.suggest-meta{font-size:12.5px;color:#bdbdbd;margin-top:3px;display:flex;gap:6px;flex-wrap:wrap}
+.suggest-meta .overdue{color:#ff9d94}
+.suggest-meta .today-due{color:#9ecbff}
+.suggest-add{flex:none;background:transparent;color:#6cb8f5;font-size:26px;line-height:1;padding:2px 6px;border-radius:4px}
+.suggest-add:hover{background:#333;color:#9ecbff}
+.suggest-empty{color:#c8c8c8;text-align:center;padding:38px 10px;font-size:15px}
+@media(min-width:821px){
+  #suggestBackdrop{display:none}
+  #suggestPanel{top:0;right:0;width:360px;max-width:92vw;height:100vh;height:100dvh;
+    transform:translateX(105%);transition:transform .25s ease}
+  #suggestPanel.open{transform:translateX(0)}
+  body.suggest-open .panel{margin-right:360px}
+  #suggestClose{order:2}
+  .panel{transition:margin-right .25s ease}
+}
+@media(max-width:820px){
+  #suggestPanel{left:0;right:0;bottom:0;height:52vh;height:52dvh;max-height:100dvh;
+    border-radius:18px 18px 0 0;box-shadow:0 -10px 34px rgba(0,0,0,.4);
+    transform:translateY(105%);transition:transform .28s ease,height .28s ease;
+    padding-top:env(safe-area-inset-top)}
+  #suggestPanel.open{transform:translateY(0)}
+  #suggestPanel.expanded{height:100vh;height:100dvh;border-radius:0}
+  #suggestPanel.dragging{transition:none}
+  .suggest-handle{display:block;width:100%;padding:10px 0 2px;background:transparent;flex:none;touch-action:none;cursor:grab}
+  .suggest-handle span{display:block;width:44px;height:5px;border-radius:999px;background:#8a8a8a;margin:0 auto}
+  .suggest-head{padding:6px 16px 4px;touch-action:none}
+  #suggestBody{padding:4px 16px calc(env(safe-area-inset-bottom) + 26px)}
+  .suggest-title{font-size:16px}
+}
+
+/* Χρώματα εικονιδίων έξυπνων λιστών και στο κινητό */
+.ico-myday{color:#e8a812}.ico-sos{color:#d65f8e}.ico-today{color:#2f8f88}
+.ico-all{color:#d9534a}.ico-done{color:#d9534a}.ico-flagged{color:#d9534a}
+.ico-tasks{color:#3b7dd8}.ico-late{color:#e08a3c}.ico-archive{color:#8a93a5}
+
+/* Συμπαγείς σειρές desktop σαν Microsoft To Do (~52px), κινητό ευανάγνωστο */
+.note-ico{display:none}
+@media(min-width:821px){
+  .task{padding:8px 12px!important;margin-bottom:3px;gap:10px;min-height:52px}
+  .task .title{font-size:14.5px;font-weight:400;line-height:1.3}
+  .task .meta{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .task .notes-meta,.task .steps{display:none}
+  .task .note-ico{display:inline}
+  .task .meta .badge:nth-child(3){display:none} /* κατηγορία: όχι clutter στη σειρά */
+  .task input[type=checkbox]{width:20px;height:20px}
+  .task .star{font-size:18px;padding:2px 4px}
+  .drag-handle{font-size:15px;padding:4px 0}
+}
+@media(max-width:820px){
+  .task{padding:11px 12px!important}
+  .task .title{font-size:16px;font-weight:550}
+  .task .meta{font-size:13px}
 }
 </style>
 </head>
@@ -301,6 +376,17 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 <button id="suggest" type="button" title="Προτάσεις">💡 Προτάσεις</button>
 <button id="fab" type="button" aria-label="Νέα δουλειά">+</button>
 
+
+<div id="suggestBackdrop"></div>
+<aside id="suggestPanel" aria-label="Προτάσεις" aria-hidden="true">
+  <button class="suggest-handle" id="suggestHandle" type="button" aria-label="Σύρε για επέκταση ή κλείσιμο"><span></span></button>
+  <div class="suggest-head" id="suggestHead">
+    <button id="suggestClose" type="button" aria-label="Κλείσιμο προτάσεων">✕</button>
+    <h2>Προτάσεις</h2>
+  </div>
+  <div id="suggestBody"></div>
+</aside>
+
 <dialog id="editDialog">
   <h2>Επεξεργασία δουλειάς</h2>
   <label>Τίτλος <input id="eTitle"></label>
@@ -345,7 +431,7 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 <script>
 let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles","Local / recurring / bills","Εργασίες"]');
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
-const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["late","Ληγμένες"],["archive","Αρχείο"]];
+const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Ηλεκτρονικό ταχυδρομείο με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Athens"});
 let view="myday", activeList="";
 let tasks=JSON.parse(localStorage.getItem("alex-todo-tasks")||"null");
@@ -460,12 +546,14 @@ function visible(){
   const q=$("search").value.trim().toLowerCase(), t=today();
   return tasks.filter(x=>{if(x.deleted)return false;
     if(activeList&&x.list!==activeList)return false;
+    if(view==="flagged")return false;
+    if(view==="tasks"&&!(x.list==="Εργασίες"&&!x.done))return false;
     if(view==="today"&&!(x.due===t&&!x.done))return false;
     if(view==="sos"&&!(x.sos&&!x.done))return false;
     if(view==="late"&&!(x.due&&x.due<t&&!x.done))return false;
     if(view==="archive")return x.archived&&(!q||(x.title+" "+x.category+" "+x.list).toLowerCase().includes(q));
     if(x.archived)return false;
-    if(view==="myday"&&!(x.myDay&&!x.done))return false;
+    if(view==="myday"&&!((x.myDay||x.due===t)&&!x.done))return false;
     if(view==="done"&&!x.done)return false;
     if(view!=="done"&&x.done)return false;
     return !q||(x.title+" "+x.category+" "+x.list+" "+(x.notes||"")).toLowerCase().includes(q);
@@ -479,27 +567,30 @@ function visible(){
 function render(){
   const t=today(), open=tasks.filter(x=>!x.done&&!x.archived&&!x.deleted);
   const counts={all:open.length,today:open.filter(x=>x.due===t).length,sos:open.filter(x=>x.sos).length,
-    late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay).length,archive:tasks.filter(x=>x.archived).length};
-  const ICONS={myday:"☀",all:"∞",today:"▦",sos:"☆",late:"◷",done:"✓",archive:"▤"};
+    late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay||x.due===t).length,archive:tasks.filter(x=>x.archived).length,flagged:0,tasks:open.filter(x=>x.list==="Εργασίες").length};
+  const ICONS={myday:"☀",all:"∞",today:"▦",sos:"☆",late:"◷",done:"◉",archive:"▤",flagged:"⚑",tasks:"⌂"};
   $("views").innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id&&!activeList?"active":""}"><span><span class="ico ico-${id}">${ICONS[id]||""}</span>${label}</span><span class="count">${counts[id]}</span></button>`).join("");
   const LIST_COLORS=["#3b5bdb","#0f766e","#b45309","#be185d","#6d28d9","#15803d","#c2410c","#0369a1"];
-  $("lists").innerHTML=LISTS.map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="--c:${LIST_COLORS[i%LIST_COLORS.length]};background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
+  $("lists").innerHTML=LISTS.filter(name=>name!=="Εργασίες").map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="--c:${LIST_COLORS[i%LIST_COLORS.length]};background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";document.body.classList.remove("home");render()});
   document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";document.body.classList.remove("home");render()});
-  const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο"};
+  const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο",flagged:"Ηλεκτρονικό ταχυδρομείο με σημαία",tasks:"Εργασίες"};
   $("heading").textContent=activeList||LABELS[view];
   $("subheading").textContent=view==="myday"&&!activeList
     ? new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Athens"})
     : "";
   const panel=document.querySelector(".panel");
   panel.classList.toggle("myday",view==="myday"&&!activeList);
-  const VIEW_BG={sos:"linear-gradient(180deg,#8a4b6e,#c08aa5 55%,#ecd9e2)",today:"linear-gradient(180deg,#4a6b8a,#7d9bb5 55%,#d7e3ee)",all:"linear-gradient(180deg,#5b7fd4,#7d9bdc 45%,#c9d6f2)",done:"linear-gradient(180deg,#4d7c5f,#7fae8f 55%,#dbe9dd)",late:"linear-gradient(180deg,#9a4a4a,#c07d7d 55%,#eed7d7)",archive:"linear-gradient(180deg,#5c6470,#8a93a5 55%,#dde1e8)"};
+  const VIEW_BG={sos:"linear-gradient(180deg,#8a4b6e,#c08aa5 55%,#ecd9e2)",today:"linear-gradient(180deg,#4a6b8a,#7d9bb5 55%,#d7e3ee)",all:"linear-gradient(180deg,#5b7fd4,#7d9bdc 45%,#c9d6f2)",done:"linear-gradient(180deg,#4d7c5f,#7fae8f 55%,#dbe9dd)",late:"linear-gradient(180deg,#9a4a4a,#c07d7d 55%,#eed7d7)",archive:"linear-gradient(180deg,#5c6470,#8a93a5 55%,#dde1e8)",flagged:"linear-gradient(180deg,#8a4b4b,#b57d7d 55%,#ecd9d9)",tasks:"linear-gradient(180deg,#5b7fd4,#7d9bdc 45%,#c9d6f2)"};
   panel.style.background=(view==="myday"&&!activeList)?"":
     activeList?`linear-gradient(180deg,${LIST_COLORS[Math.max(0,LISTS.indexOf(activeList))%LIST_COLORS.length]},#c9d6f2 130%)`
     :(VIEW_BG[view]||VIEW_BG.all);
   const rows=visible();
   $("tasks").innerHTML=rows.length?rows.map(x=>{
-    const due=x.due?new Date(x.due+"T12:00:00").toLocaleDateString("el-GR"):"Χωρίς ημερομηνία";
+    const yest=new Date(t+"T12:00:00");yest.setDate(yest.getDate()-1);
+    const due=!x.due?"Χωρίς ημερομηνία":x.due===t?"Σήμερα":
+      x.due===yest.toLocaleDateString("en-CA")?"Χθες":
+      new Date(x.due+"T12:00:00").toLocaleDateString("el-GR",{weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"});
     const dueClass=x.due&&x.due<t&&!x.done?"late":x.due===t?"today":"";
     return `<article class="task ${x.done?"done":""}" data-task-id="${x.id}">
       <button class="drag-handle" data-drag="${x.id}" type="button" title="Σύρε για αλλαγή σειράς" aria-label="Σύρε για αλλαγή σειράς">⠿</button>
@@ -509,8 +600,8 @@ function render(){
       <span class="badge">${esc(x.category)}</span>${x.sos?'<span class="badge sos">SOS</span>':""}
       ${x.myDay?'<span class="badge today">Η Μέρα μου</span>':""}
       ${x.repeat?`<span class="badge">↻ ${{daily:"καθημερινά",weekly:"εβδομαδιαία",monthly:"μηνιαία",yearly:"ετήσια"}[x.repeat]}</span>`:""}
-      ${x.reminder?`<span class="badge">🔔 ${new Date(x.reminder).toLocaleString("el-GR")}</span>`:""}</div>
-      ${x.notes?`<div class="meta">${esc(x.notes)}</div>`:""}
+      ${x.notes?'<span class="badge note-ico" title="Σημείωση">▤</span>':""}${x.reminder?`<span class="badge">🔔 ${new Date(x.reminder).toLocaleString("el-GR")}</span>`:""}</div>
+      ${x.notes?`<div class="meta notes-meta">${esc(x.notes)}</div>`:""}
       ${x.steps.length?`<div class="steps">${x.steps.map((st,i)=>`<label class="${st.done?"sdone":""}"><input type="checkbox" data-step="${x.id}:${i}" ${st.done?"checked":""}>${esc(st.text)}</label>`).join("")}</div>`:""}
       </div>
       <button class="ghost small" data-edit="${x.id}" type="button">Επεξεργασία</button>
@@ -518,7 +609,7 @@ function render(){
       <button class="ghost small" data-archive="${x.id}" type="button">${x.archived?"Επαναφορά":"Αρχείο"}</button>
       <button class="ghost small" data-delete="${x.id}" type="button">Διαγραφή</button>
     </article>`;
-  }).join(""):'<div class="empty">Τίποτα εδώ. Ωραία, καθαρά. 💖</div>';
+  }).join(""):`<div class="empty">${view==="flagged"&&!activeList?"Εδώ θα εμφανίζονται email με σημαία. Η εφαρμογή δεν συνδέεται με email, οπότε μένει άδειο. 💖":"Τίποτα εδώ. Ωραία, καθαρά. 💖"}</div>`;
   document.querySelectorAll("[data-done]").forEach(el=>el.onchange=()=>{
     const x=tasks.find(t=>t.id===el.dataset.done);x.done=el.checked;
     if(el.checked&&x.repeat){
@@ -597,12 +688,13 @@ function render(){
       handle.addEventListener("pointercancel",onUp);
     });
   });
+  if(document.body.classList.contains("suggest-open"))renderSuggestions();
   document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>openEdit(el.dataset.edit));
   document.querySelectorAll(".task .body").forEach(el=>el.onclick=()=>openEdit(el.closest(".task").dataset.taskId));
 }
 $("addForm").onsubmit=e=>{
   e.preventDefault();
-  tasks.unshift({id:crypto.randomUUID(),title:$("title").value.trim(),due:$("due").value,list:$("list").value,category:$("category").value,sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDay:false,archived:false,deleted:false,updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
+  tasks.unshift({id:crypto.randomUUID(),title:$("title").value.trim(),due:$("due").value,list:$("list").value,category:$("category").value,sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDay:view==="myday"&&!activeList,archived:false,deleted:false,updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
   $("title").value="";$("due").value="";$("addForm").classList.remove("open");save();render();
 };
 $("desktopAdd").onsubmit=e=>{
@@ -660,8 +752,112 @@ $("menuSync").onclick=()=>{$("menu").hidden=true;$("syncBtn").click()};
 $("menuPush").onclick=()=>{$("menu").hidden=true;$("pushBtn").click()};
 $("archiveEdit").onclick=()=>{const x=tasks.find(t=>t.id===editingId);x.archived=!x.archived;x.updatedAt=Date.now();save();render();$("editDialog").close()};
 $("deleteEdit").onclick=()=>{if(confirm("Να διαγραφεί αυτή η δουλειά;")){const x=tasks.find(t=>t.id===editingId);x.deleted=true;x.updatedAt=Date.now();save();render();$("editDialog").close()}};
-$("suggest").onclick=()=>{view="sos";activeList="";render();
-  $("status").textContent="Προτάσεις: τα σημαντικά και όσα λήγουν πρώτα."};
+/* Προτάσεις (λάμπα): ΔΕΝ είναι τα Σημαντικά. Είναι προτάσεις για να μπουν
+   στη Μέρα μου: χθεσινές/ληγμένες, σημερινές και επόμενες, όπως το Microsoft To Do. */
+function suggestDateLabel(iso){
+  return new Date(iso+"T12:00:00").toLocaleDateString("el-GR",
+    {weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Athens"});
+}
+function suggestDueLabel(x,t){
+  if(!x.due)return "";
+  const label=new Date(x.due+"T12:00:00").toLocaleDateString("el-GR",
+    {weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"});
+  const cls=x.due<t?"overdue":x.due===t?"today-due":"";
+  return `<span class="${cls}">▦ ${label}</span>`;
+}
+function suggestionGroups(){
+  const t=today();
+  const cutoff=new Date(t+"T12:00:00");cutoff.setDate(cutoff.getDate()-2);
+  const cutoffIso=cutoff.toLocaleDateString("en-CA");
+  const cand=tasks.filter(x=>!x.done&&!x.deleted&&!x.archived&&!x.myDay&&x.due!==t);
+  const byDue=(a,b)=>String(a.due||"9999-12-31").localeCompare(String(b.due||"9999-12-31"))||a.order-b.order;
+  const recent=cand.filter(x=>x.due&&x.due<t&&x.due>=cutoffIso).sort(byDue);
+  const earlier=cand.filter(x=>x.due&&x.due<cutoffIso).sort(byDue);
+  const later=cand.filter(x=>!x.due||x.due>=t).sort((a,b)=>
+    String(a.due||"9999-12-31").localeCompare(String(b.due||"9999-12-31"))||
+    (b.sos-a.sos)||a.order-b.order);
+  const mobile=window.matchMedia("(max-width:820px)").matches;
+  const groups=[];
+  if(recent.length)groups.push([`Από ${suggestDateLabel(cutoffIso)}`,recent]);
+  if(later.length)groups.push([mobile?"ΠΕΡΙΣΣΟΤΕΡΑ":"Αργότερα",later]);
+  if(earlier.length)groups.push(["Από νωρίτερα",earlier]);
+  return groups;
+}
+function renderSuggestions(){
+  const t=today(),groups=suggestionGroups();
+  $("suggestBody").innerHTML=groups.length?groups.map(([label,rows])=>`
+    <h3 class="suggest-group">${esc(label)}</h3>
+    ${rows.map(x=>`<div class="suggest-row">
+      <button class="suggest-circle" data-suggest-done="${x.id}" type="button"
+        title="Ολοκλήρωση" aria-label="Ολοκλήρωση: ${esc(x.title)}"></button>
+      <div class="suggest-main"><div class="suggest-title">${esc(x.title)}</div>
+        <div class="suggest-meta"><span>${esc(x.list)}</span>${suggestDueLabel(x,t)}
+        ${x.sos?'<span>★</span>':""}${x.repeat?'<span>↻</span>':""}
+        ${x.notes?'<span>▤</span>':""}</div></div>
+      <button class="suggest-add" data-suggest-add="${x.id}" type="button"
+        title="Προσθήκη στη Μέρα μου" aria-label="Προσθήκη στη Μέρα μου: ${esc(x.title)}">+</button>
+    </div>`).join("")}`).join("")
+    :'<div class="suggest-empty">Καμία πρόταση τώρα. Όλα είναι ήδη στη Μέρα σου. 💖</div>';
+  document.querySelectorAll("[data-suggest-add]").forEach(el=>el.onclick=()=>{
+    const x=tasks.find(task=>task.id===el.dataset.suggestAdd);if(!x)return;
+    x.myDay=true;x.updatedAt=Date.now();save();render();
+  });
+  document.querySelectorAll("[data-suggest-done]").forEach(el=>el.onclick=()=>{
+    const x=tasks.find(task=>task.id===el.dataset.suggestDone);if(!x)return;
+    x.done=true;x.updatedAt=Date.now();save();render();
+  });
+}
+function openSuggestions(){
+  renderSuggestions();
+  const panel=$("suggestPanel");
+  panel.classList.remove("expanded");panel.style.height="";
+  panel.classList.add("open");panel.setAttribute("aria-hidden","false");
+  document.body.classList.add("suggest-open");
+  $("suggestBody").scrollTop=0;
+}
+function closeSuggestions(){
+  const panel=$("suggestPanel");
+  panel.classList.remove("open","expanded","dragging");panel.style.height="";
+  panel.setAttribute("aria-hidden","true");
+  document.body.classList.remove("suggest-open");
+}
+$("suggest").onclick=openSuggestions;
+$("suggestClose").onclick=closeSuggestions;
+$("suggestBackdrop").onclick=closeSuggestions;
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&document.body.classList.contains("suggest-open"))closeSuggestions();
+});
+/* Κινητό: bottom sheet μισό ανοιχτό, σύρσιμο λαβής/κεφαλίδας για πλήρη
+   οθόνη ή κλείσιμο, όπως το original. */
+(function(){
+  const panel=$("suggestPanel");
+  let startY=0,startH=0,dragging=false;
+  const onDown=e=>{
+    if(!window.matchMedia("(max-width:820px)").matches)return;
+    if(e.target.closest("#suggestClose"))return;
+    dragging=true;startY=e.clientY;startH=panel.getBoundingClientRect().height;
+    panel.classList.add("dragging");
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onMove=e=>{
+    if(!dragging)return;
+    const h=Math.min(window.innerHeight,Math.max(120,startH+(startY-e.clientY)));
+    panel.style.height=h+"px";
+  };
+  const onUp=()=>{
+    if(!dragging)return;dragging=false;
+    const h=panel.getBoundingClientRect().height,ratio=h/window.innerHeight;
+    panel.classList.remove("dragging");panel.style.height="";
+    if(ratio<0.34)closeSuggestions();
+    else panel.classList.toggle("expanded",ratio>0.72);
+  };
+  [$("suggestHandle"),$("suggestHead")].forEach(el=>{
+    el.addEventListener("pointerdown",onDown);
+    el.addEventListener("pointermove",onMove);
+    el.addEventListener("pointerup",onUp);
+    el.addEventListener("pointercancel",onUp);
+  });
+})();
 $("newList").onclick=()=>{
   const name=prompt("Όνομα νέας λίστας:");if(!name||!name.trim())return;
   if(LISTS.includes(name.trim()))return alert("Υπάρχει ήδη αυτή η λίστα.");
@@ -767,7 +963,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.4";
+const APP_VERSION="1.5";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
