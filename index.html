@@ -323,6 +323,17 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
   .task .title{font-size:16px;font-weight:550}
   .task .meta{font-size:13px}
 }
+
+.mail-row{cursor:pointer}
+.mail-row.noticed{opacity:.55}
+.mail-row.noticed .title{text-decoration:line-through}
+.mail-ico{flex:0 0 auto;color:#d9534a;font-size:15px}
+
+/* Meta σειρών: απλό μικρό κείμενο όπως MS To Do, κανένα pill/badge */
+.task .meta .badge,.suggest-row .meta .badge{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important}
+.task .meta .badge.today{color:inherit;font-weight:400}
+.task .meta .badge.late{color:#c81e1e}
+@media(min-width:821px){.task .meta .badge.late{color:#ff9d94}.task .meta .badge.today{color:#bdbdbd}}
 </style>
 </head>
 <body>
@@ -434,6 +445,30 @@ const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","
 const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Ηλεκτρονικό ταχυδρομείο με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Athens"});
 let view="myday", activeList="";
+/* Ηλεκτρονικό ταχυδρομείο με σημαία: μόνο κύρια/σημαντικά + σημαδεμένα.
+   Κλικ = «το είδα» τοπικά. Διαγραφή εδώ = απόκρυψη τοπικά.
+   Το email ΔΕΝ σβήνεται, ΔΕΝ πάει κάδο, ΔΕΝ αρχειοθετείται ποτέ. */
+let flaggedMail=JSON.parse(localStorage.getItem("alex-todo-flagged-mail")||"[]");
+let flaggedHidden=new Set(JSON.parse(localStorage.getItem("alex-todo-flagged-hidden")||"[]"));
+let flaggedNoticed=new Set(JSON.parse(localStorage.getItem("alex-todo-flagged-noticed")||"[]"));
+let flaggedLoading=false, flaggedError="";
+function saveFlaggedState(){
+  localStorage.setItem("alex-todo-flagged-mail",JSON.stringify(flaggedMail));
+  localStorage.setItem("alex-todo-flagged-hidden",JSON.stringify([...flaggedHidden]));
+  localStorage.setItem("alex-todo-flagged-noticed",JSON.stringify([...flaggedNoticed]));
+}
+async function fetchFlaggedMail(){
+  const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
+  if(!url||!key||flaggedLoading)return;
+  flaggedLoading=true;flaggedError="";
+  try{
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action:"flaggedMail",key})});
+    const data=await r.json();
+    if(data.ok&&Array.isArray(data.mail)){flaggedMail=data.mail;saveFlaggedState();}
+    else flaggedError="Δεν ήρθαν τα email. Ίσως χρειάζεται ενημέρωση του backend.";
+  }catch(e){flaggedError="Χωρίς σύνδεση τώρα για τα email."}
+  flaggedLoading=false;render();
+}
 let tasks=JSON.parse(localStorage.getItem("alex-todo-tasks")||"null");
 if(!tasks){
   tasks=[
@@ -567,12 +602,12 @@ function visible(){
 function render(){
   const t=today(), open=tasks.filter(x=>!x.done&&!x.archived&&!x.deleted);
   const counts={all:open.length,today:open.filter(x=>x.due===t).length,sos:open.filter(x=>x.sos).length,
-    late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay||x.due===t).length,archive:tasks.filter(x=>x.archived).length,flagged:0,tasks:open.filter(x=>x.list==="Εργασίες").length};
+    late:open.filter(x=>x.due&&x.due<t).length,done:tasks.filter(x=>x.done&&!x.archived).length,myday:open.filter(x=>x.myDay||x.due===t).length,archive:tasks.filter(x=>x.archived).length,flagged:flaggedMail.filter(m=>!flaggedHidden.has(m.id)).length,tasks:open.filter(x=>x.list==="Εργασίες").length};
   const ICONS={myday:"☀",all:"∞",today:"▦",sos:"☆",late:"◷",done:"◉",archive:"▤",flagged:"⚑",tasks:"⌂"};
   $("views").innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id&&!activeList?"active":""}"><span><span class="ico ico-${id}">${ICONS[id]||""}</span>${label}</span><span class="count">${counts[id]}</span></button>`).join("");
   const LIST_COLORS=["#3b5bdb","#0f766e","#b45309","#be185d","#6d28d9","#15803d","#c2410c","#0369a1"];
   $("lists").innerHTML=LISTS.filter(name=>name!=="Εργασίες").map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="--c:${LIST_COLORS[i%LIST_COLORS.length]};background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
-  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";document.body.classList.remove("home");render()});
+  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";document.body.classList.remove("home");render();if(view==="flagged")fetchFlaggedMail()});
   document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";document.body.classList.remove("home");render()});
   const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο",flagged:"Ηλεκτρονικό ταχυδρομείο με σημαία",tasks:"Εργασίες"};
   $("heading").textContent=activeList||LABELS[view];
@@ -585,6 +620,33 @@ function render(){
   panel.style.background=(view==="myday"&&!activeList)?"":
     activeList?`linear-gradient(180deg,${LIST_COLORS[Math.max(0,LISTS.indexOf(activeList))%LIST_COLORS.length]},#c9d6f2 130%)`
     :(VIEW_BG[view]||VIEW_BG.all);
+  if(view==="flagged"&&!activeList){
+    const mail=flaggedMail.filter(m=>!flaggedHidden.has(m.id));
+    $("tasks").innerHTML=`<div class="empty" style="text-align:left">Μόνο κύρια/σημαντικά και σημαδεμένα email. Πάτημα = το είδα. Η διαγραφή εδώ δεν σβήνει το email. 💖</div>`
+      +(flaggedLoading?`<div class="empty">Φέρνω τα email…</div>`:"")
+      +(flaggedError?`<div class="empty">${esc(flaggedError)}</div>`:"")
+      +(mail.length?mail.map(m=>`<article class="task mail-row ${flaggedNoticed.has(m.id)?"noticed":""}" data-mail-id="${esc(m.id)}" title="Πάτα για να σημειωθεί ότι το είδες">
+        <span class="mail-ico" aria-hidden="true">✉⚑</span>
+        <input type="checkbox" data-mail-hide="${esc(m.id)}" aria-label="Απόκρυψη από εδώ, χωρίς διαγραφή email">
+        <div class="body"><div class="title">${esc(m.subject)}</div>
+        <div class="meta"><span class="badge">${esc(m.sender)}</span><span class="badge">${new Date(m.date).toLocaleDateString("el-GR",{day:"numeric",month:"short",timeZone:"Europe/Athens"})}</span>${flaggedNoticed.has(m.id)?'<span class="badge today">Το είδα ✓</span>':""}</div>
+        ${m.snippet?`<div class="meta notes-meta">${esc(m.snippet)}</div>`:""}</div>
+        <button class="ghost small" data-mail-delete="${esc(m.id)}" type="button" title="Απόκρυψη από εδώ. Το email δεν σβήνεται.">Διαγραφή</button>
+      </article>`).join(""):(!flaggedLoading?`<div class="empty">Κανένα κύριο ή σημαδεμένο email εδώ. 💖</div>`:""));
+    document.querySelectorAll("[data-mail-id]").forEach(el=>el.onclick=e=>{
+      if(e.target.closest("[data-mail-hide],[data-mail-delete]"))return;
+      flaggedNoticed.add(el.dataset.mailId);saveFlaggedState();render();
+    });
+    document.querySelectorAll("[data-mail-hide]").forEach(el=>el.onchange=()=>{
+      flaggedHidden.add(el.dataset.mailHide);saveFlaggedState();render();
+    });
+    document.querySelectorAll("[data-mail-delete]").forEach(el=>el.onclick=()=>{
+      if(confirm("Να κρυφτεί από εδώ; Το email ΔΕΝ θα σβηστεί.")){
+        flaggedHidden.add(el.dataset.mailDelete);saveFlaggedState();render();
+      }
+    });
+    return;
+  }
   const rows=visible();
   $("tasks").innerHTML=rows.length?rows.map(x=>{
     const yest=new Date(t+"T12:00:00");yest.setDate(yest.getDate()-1);
@@ -609,7 +671,7 @@ function render(){
       <button class="ghost small" data-archive="${x.id}" type="button">${x.archived?"Επαναφορά":"Αρχείο"}</button>
       <button class="ghost small" data-delete="${x.id}" type="button">Διαγραφή</button>
     </article>`;
-  }).join(""):`<div class="empty">${view==="flagged"&&!activeList?"Εδώ θα εμφανίζονται email με σημαία. Η εφαρμογή δεν συνδέεται με email, οπότε μένει άδειο. 💖":"Τίποτα εδώ. Ωραία, καθαρά. 💖"}</div>`;
+  }).join(""):`<div class="empty">${view==="flagged"&&!activeList?"Κανένα email εδώ. 💖":"Τίποτα εδώ. Ωραία, καθαρά. 💖"}</div>`;
   document.querySelectorAll("[data-done]").forEach(el=>el.onchange=()=>{
     const x=tasks.find(t=>t.id===el.dataset.done);x.done=el.checked;
     if(el.checked&&x.repeat){
@@ -666,7 +728,6 @@ function render(){
         card.style.transform="";
         container.querySelectorAll(".drag-over").forEach(el=>el.classList.remove("drag-over"));
         if(!moved)return;
-        const rows=visible();
         const from=rows.findIndex(t=>t.id===card.dataset.taskId);
         const dropBefore=card.dataset.dropBefore;
         let to=dropBefore?rows.findIndex(t=>t.id===dropBefore):rows.length;
@@ -927,7 +988,7 @@ if(location.hash.startsWith("#sync=")){
   }catch(e){}
   history.replaceState(null,"",location.pathname+location.search);
 }
-autoSync();
+autoSync();fetchFlaggedMail();
 $("pushBtn").onclick=async()=>{
   if(NativeNotifications()){
     await scheduleNativeNotifications(true);
@@ -963,7 +1024,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.5";
+const APP_VERSION="1.6";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
