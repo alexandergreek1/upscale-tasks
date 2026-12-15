@@ -157,6 +157,15 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   aside{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
   .panel{padding-bottom:calc(env(safe-area-inset-bottom) + 130px)}
 }
+
+/* Συμπαγείς κάρτες όπως το original Microsoft To Do */
+.task{flex-wrap:nowrap!important;padding:12px 14px!important;margin-bottom:6px;gap:10px;align-items:center}
+.task .body{flex:1 1 auto!important;min-width:0}
+.task .title{font-size:16px;line-height:1.3}
+.task .meta{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task input[type=checkbox]{width:26px;height:26px;flex:0 0 auto}
+.task .star{flex:0 0 auto;align-self:center}
+.drag-handle{flex:0 0 auto;opacity:.45}
 </style>
 </head>
 <body>
