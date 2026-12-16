@@ -1708,10 +1708,11 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.0";
-fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
+const APP_VERSION="3.1";
+const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
+fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
-   if(v.version&&v.version!==APP_VERSION){
+   if(v.version&&versionNewer(v.version,APP_VERSION)){
      const b=$("updateBanner");
      b.innerHTML=`Υπάρχει νέα έκδοση ${v.version}. <a href="${v.apk}" style="color:#fff;text-decoration:underline">Κατέβασέ την</a> και εγκατέστησέ την από πάνω, χωρίς να χάσεις τίποτα.`;
      b.style.display="block";
