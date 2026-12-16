@@ -184,8 +184,11 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 .pemail{display:none}
 #desktopAdd{display:none}
 @media(min-width:821px){
-  .task{cursor:grab}
+  .task{cursor:grab;user-select:none;-webkit-user-select:none}
+  .task .body,.task .title,.task .meta,.task .badge{cursor:grab}
   .task:active{cursor:grabbing}
+  body.drag-active,body.drag-active .task,body.drag-active .task .body,
+  body.drag-active .task .title,body.drag-active .task .meta{cursor:grabbing!important}
   .task button,.task input{cursor:pointer}
   html,body{height:100%}
   body{overflow:hidden;background:#242424}
@@ -1947,9 +1950,9 @@ function render(){
       const cleanup=()=>{
         finished=true;window.__draggingTask=false;cancelAnimationFrame(raf);clearTimeout(holdTimer);
         if(scrollBlocked)document.removeEventListener("touchmove",blockScroll,{passive:false});
-        handle.removeEventListener("pointermove",onMove);
-        handle.removeEventListener("pointerup",onUp);
-        handle.removeEventListener("pointercancel",onCancel);
+        window.removeEventListener("pointermove",onMove);
+        window.removeEventListener("pointerup",onUp);
+        window.removeEventListener("pointercancel",onCancel);
         document.removeEventListener("keydown",onKey,true);
         document.body.classList.remove("drag-active");
         card.classList.remove("dragging");card.style.transform="";
@@ -1958,6 +1961,7 @@ function render(){
       const activate=()=>{
         if(moved||finished)return;
         moved=true;window.__draggingTask=true;
+        try{window.getSelection()?.removeAllRanges()}catch(_){}
         try{handle.setPointerCapture(event.pointerId)}catch(_){}
         if(event.pointerType==="touch"){document.addEventListener("touchmove",blockScroll,{passive:false});scrollBlocked=true}
         if(event.pointerType==="touch"&&navigator.vibrate)navigator.vibrate(20);
@@ -1971,7 +1975,7 @@ function render(){
       const onMove=e=>{
         lastY=e.clientY;
         if(!moved&&holdMs&&!moveActivate&&(Math.abs(lastY-startY)>8||Math.abs(e.clientX-startX)>8)){cleanup();return}
-        if(!moved&&(moveActivate||!holdMs)&&Math.abs(lastY-startY)>threshold)activate();
+        if(!moved&&(moveActivate||!holdMs)&&Math.hypot(e.clientX-startX,lastY-startY)>threshold)activate();
         if(moved){if(e.cancelable)e.preventDefault();update()}
       };
       const onUp=()=>{
@@ -1994,9 +1998,14 @@ function render(){
       };
       const onCancel=()=>{const was=moved;if(was)window.__suppressTaskClick=Date.now();cleanup();if(was)render()};
       const onKey=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();onCancel()}};
-      handle.addEventListener("pointermove",onMove);
-      handle.addEventListener("pointerup",onUp);
-      handle.addEventListener("pointercancel",onCancel);
+      /* Παρακολούθηση στο window: γρήγορη κίνηση που βγαίνει από
+         την κάρτα πριν ενεργοποιηθεί το σύρσιμο δεν χάνεται (5.2) */
+      window.addEventListener("pointermove",onMove);
+      window.addEventListener("pointerup",onUp);
+      window.addEventListener("pointercancel",onCancel);
+      if(event.pointerType!=="touch"){
+        try{card.setPointerCapture(event.pointerId)}catch(_){}
+      }
       document.addEventListener("keydown",onKey,true);
   };
   /* Λαβή αριστερά: σύρσιμο παντού (κινητό + desktop), όπως πριν */
@@ -2012,9 +2021,10 @@ function render(){
       }
     });
   });
-  /* Desktop (>=821px): σύρσιμο από κάθε σημείο της κάρτας.
-     Απλό κλικ ανοίγει την εργασία· πάτημα και κίνηση >6px ή
-     κράτημα ~250ms ξεκινά σύρσιμο. Checkbox/αστέρι/κουμπιά
+  /* Desktop (>=821px): σύρσιμο από κάθε σημείο της κάρτας
+     (τίτλος, meta, κενό δεξιά, σώμα), όχι μόνο λαβή αριστερά.
+     Απλό κλικ ανοίγει την εργασία· πάτημα και κίνηση >6px
+     ξεκινά σύρσιμο. Checkbox/αστέρι/κουμπιά/ετικέτες
      δουλεύουν κανονικά και δεν ξεκινούν σύρσιμο. */
   document.querySelectorAll(".task[data-task-id]").forEach(card=>{
     card.addEventListener("pointerdown",event=>{
@@ -2026,8 +2036,11 @@ function render(){
            απλό πάτημα ανοίγει την εργασία. */
         startDrag(card,event,9999,350);
       }else if(window.matchMedia("(min-width:821px)").matches){
+        /* Πάτημα + κίνηση >6px προς οποιαδήποτε κατεύθυνση, από
+           κάθε σημείο της κάρτας, ξεκινά σύρσιμο αμέσως. Χωρίς
+           κράτημα χρόνου: αργό απλό κλικ ανοίγει την εργασία. */
         event.preventDefault();
-        startDrag(card,event,6,250,true);
+        startDrag(card,event,6,0,true);
       }
     });
   });
@@ -3026,7 +3039,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="5.1";
+const APP_VERSION="5.2";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
