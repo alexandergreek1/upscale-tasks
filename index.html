@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UpScale Tasks — Οι Δουλειές μου</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="theme-color" content="#2563eb">
 <style>
@@ -800,7 +800,11 @@ $("syncBtn").onclick=()=>{
 };
 $("closeSync").onclick=()=>$("syncDialog").close();
 $("saveSync").onclick=async()=>{
-  const url=$("syncUrl").value.trim(),key=$("syncKey").value;
+  let url=$("syncUrl").value.trim(),key=$("syncKey").value;
+  try{const m=url.match(/#sync=([^\s]+)/);let raw=m?decodeURIComponent(m[1]):url;
+    if(!m&&raw.includes("%7C"))raw=decodeURIComponent(raw);
+    if(raw.includes("|")){const parts=raw.split("|");url=parts[0].trim();if(parts[1])key=parts[1].trim()}
+    else if(m)url=raw;}catch(e){}
   localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
   if(!url){$("status").textContent="Χωρίς σύνδεση ακόμα. Οι δουλειές μένουν εδώ.";$("syncDialog").close();return}
   $("status").textContent="Συγχρονίζω…";
@@ -1037,7 +1041,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.7";
+const APP_VERSION="1.8";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
