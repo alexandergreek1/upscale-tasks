@@ -598,7 +598,13 @@ button.detail-row:hover{background:#363636}
   <label>Κλειδί <small>Μένει μόνο στη συσκευή σου.</small>
     <input id="syncKey" type="password" autocomplete="off">
   </label>
-  <div style="display:flex;gap:8px;justify-content:flex-end">
+  <p><small>Η σύνδεση μένει αποθηκευμένη στη συσκευή και μετά από ενημέρωση της εφαρμογής. Για απεγκατάσταση ή νέο κινητό, φύλαξε τη σύνδεση σε αρχείο. ⚠️ Το αρχείο περιέχει το κλειδί σου, κράτα το ιδιωτικό.</small></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="ghost" id="exportSync" type="button">Αποθήκευση σύνδεσης σε αρχείο</button>
+    <button class="ghost" id="importSyncBtn" type="button">Φόρτωση από αρχείο</button>
+    <input id="importSyncFile" type="file" accept=".json,.txt,application/json,text/plain" hidden>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
     <button class="ghost" id="closeSync" type="button">Κλείσιμο</button>
     <button id="saveSync" type="button">Αποθήκευση και συγχρονισμός</button>
   </div>
@@ -1010,9 +1016,8 @@ function render(){
       <span class="badge">${esc(x.category)}</span>${x.sos?'<span class="badge sos">SOS</span>':""}
       ${x.myDay?'<span class="badge today">Η Μέρα μου</span>':""}
       ${x.repeat?`<span class="badge">↻ ${{daily:"καθημερινά",weekly:"εβδομαδιαία",monthly:"μηνιαία",yearly:"ετήσια"}[x.repeat]}</span>`:""}
-      ${x.notes?'<span class="badge note-ico" title="Σημείωση">▤</span>':""}${x.reminder?`<span class="badge">🔔 ${new Date(x.reminder).toLocaleString("el-GR")}</span>`:""}</div>
+      ${x.steps.length?`<span class="badge" title="Βήματα">☑ ${x.steps.filter(st=>st.done).length}/${x.steps.length}</span>`:""}${x.notes?'<span class="badge note-ico" title="Σημείωση">▤</span>':""}${x.reminder?`<span class="badge">🔔 ${new Date(x.reminder).toLocaleString("el-GR")}</span>`:""}</div>
       ${x.notes?`<div class="meta notes-meta">${esc(x.notes)}</div>`:""}
-      ${x.steps.length?`<div class="steps">${x.steps.map((st,i)=>`<label class="${st.done?"sdone":""}"><input type="checkbox" data-step="${x.id}:${i}" ${st.done?"checked":""}>${esc(st.text)}</label>`).join("")}</div>`:""}
       </div>
       <button class="ghost small" data-edit="${x.id}" type="button">Επεξεργασία</button>
       <button class="star ${x.sos?"on":""}" data-sos="${x.id}" type="button" title="Σημαντικό">${x.sos?"★":"☆"}</button>
@@ -1030,7 +1035,6 @@ function render(){
   document.querySelectorAll("[data-sos]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.sos);x.sos=!x.sos;x.updatedAt=Date.now();save();render()});
   document.querySelectorAll("[data-delete]").forEach(el=>el.onclick=()=>askDeleteTask(el.dataset.delete));
   document.querySelectorAll("[data-archive]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.archive);x.archived=!x.archived;save();render()});
-  document.querySelectorAll("[data-step]").forEach(el=>el.onchange=()=>{const [id,i]=el.dataset.step.split(":");tasks.find(t=>t.id===id).steps[+i].done=el.checked;save();render()});
   /* Χειροκίνητη σειρά με σύρσιμο: ποντίκι και αφή, μέσω λαβής. */
   document.querySelectorAll("[data-drag]").forEach(handle=>{
     handle.addEventListener("pointerdown",event=>{
@@ -1118,19 +1122,72 @@ $("importFile").onchange=async e=>{
   if(!Array.isArray(data))return alert("Αυτό το αρχείο δεν ταιριάζει.");
   tasks=data;save();render();
 };
+
+/* Σύνδεση: μένει στη συσκευή. Σε κάθε αποθήκευση γράφεται και αρχείο
+   upscale-tasks-sync.json στα Έγγραφα (αν υπάρχει Filesystem plugin),
+   και στο άνοιγμα, αν λείπει η σύνδεση, ψάχνεται αυτόματα εκεί. */
+function parseSyncText(text){
+  text=(text||"").trim();let url="",key="";
+  try{const d=JSON.parse(text);url=(d.url||d.syncUrl||"").trim();key=(d.key||d.syncKey||"").trim()}catch(_){}
+  if(!url){const m=text.match(/#sync=([^\s]+)/);let raw=m?decodeURIComponent(m[1]):text;
+    if(raw.includes("%7C"))raw=decodeURIComponent(raw);
+    if(raw.includes("|")){const parts=raw.split("|");url=parts[0].trim();key=(parts[1]||"").trim()}}
+  return url&&key?{url,key}:null;
+}
+async function persistSyncFile(url,key){
+  const FS=window.Capacitor?.Plugins?.Filesystem;if(!FS||!url||!key)return false;
+  try{await FS.writeFile({path:"upscale-tasks-sync.json",directory:"DOCUMENTS",encoding:"utf8",
+    data:JSON.stringify({app:"upscale-tasks",url,key},null,2)});return true}catch(_){return false}
+}
+function saveSyncCreds(url,key){
+  localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
+  persistSyncFile(url,key);
+}
+async function autoFindSyncFile(){
+  if(localStorage.getItem("alex-todo-sync-url")&&localStorage.getItem("alex-todo-sync-key"))return true;
+  const FS=window.Capacitor?.Plugins?.Filesystem;if(!FS)return false;
+  for(const directory of ["DOCUMENTS","EXTERNAL","DATA"]){
+    try{
+      const r=await FS.readFile({path:"upscale-tasks-sync.json",directory,encoding:"utf8"});
+      const found=parseSyncText(typeof r.data==="string"?r.data:"");
+      if(found){saveSyncCreds(found.url,found.key);return true}
+    }catch(_){}
+  }
+  return false;
+}
 $("syncBtn").onclick=()=>{
   $("syncUrl").value=localStorage.getItem("alex-todo-sync-url")||"";
   $("syncKey").value=localStorage.getItem("alex-todo-sync-key")||"";
   $("syncDialog").showModal();
 };
 $("closeSync").onclick=()=>$("syncDialog").close();
+$("exportSync").onclick=()=>{
+  const url=$("syncUrl").value.trim()||localStorage.getItem("alex-todo-sync-url")||"";
+  const key=$("syncKey").value||localStorage.getItem("alex-todo-sync-key")||"";
+  if(!url||!key){alert("Δεν υπάρχει αποθηκευμένη σύνδεση ακόμα. Βάλε πρώτα διεύθυνση και κλειδί.");return}
+  const blob=new Blob([JSON.stringify({app:"upscale-tasks",url,key},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="upscale-tasks-sync.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  $("status").textContent="Η σύνδεση αποθηκεύτηκε σε αρχείο. Κράτα το ιδιωτικό, περιέχει το κλειδί σου. 🔐";
+};
+$("importSyncBtn").onclick=()=>$("importSyncFile").click();
+$("importSyncFile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const found=parseSyncText(await f.text());
+    if(!found)throw new Error("bad file");
+    const {url,key}=found;
+    $("syncUrl").value=url;$("syncKey").value=key;
+    $("saveSync").click();
+  }catch(_){alert("Αυτό το αρχείο δεν έχει σύνδεση UpScale Tasks.")}
+};
 $("saveSync").onclick=async()=>{
   let url=$("syncUrl").value.trim(),key=$("syncKey").value;
   try{const m=url.match(/#sync=([^\s]+)/);let raw=m?decodeURIComponent(m[1]):url;
     if(!m&&raw.includes("%7C"))raw=decodeURIComponent(raw);
     if(raw.includes("|")){const parts=raw.split("|");url=parts[0].trim();if(parts[1])key=parts[1].trim()}
     else if(m)url=raw;}catch(e){}
-  localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
+  saveSyncCreds(url,key);
   if(!url){$("status").textContent="Χωρίς σύνδεση ακόμα. Οι δουλειές μένουν εδώ.";$("syncDialog").close();return}
   $("status").textContent="Συγχρονίζω…";
   const revAtStart=localRev;
@@ -1581,11 +1638,11 @@ setInterval(()=>{if(document.visibilityState==="visible")autoSync()},60000);
 if(location.hash.startsWith("#sync=")){
   try{
     const [u,k]=decodeURIComponent(location.hash.slice(6)).split("|");
-    if(u&&k){localStorage.setItem("alex-todo-sync-url",u);localStorage.setItem("alex-todo-sync-key",k);}
+    if(u&&k)saveSyncCreds(u,k);
   }catch(e){}
   history.replaceState(null,"",location.pathname+location.search);
 }
-autoSync();fetchFlaggedMail();
+(async()=>{await autoFindSyncFile();autoSync();fetchFlaggedMail()})();
 $("pushBtn").onclick=async()=>{
   if(NativeNotifications()){
     await scheduleNativeNotifications(true);
@@ -1651,7 +1708,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="2.9";
+const APP_VERSION="3.0";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
