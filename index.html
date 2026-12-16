@@ -913,8 +913,21 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <div class="set-group">Ειδοποιήσεις και ήχος</div>
     <div class="set-row"><div>Ειδοποιήσεις υπενθυμίσεων<small>Τοπικά ξυπνητήρια στη συσκευή</small></div>
       <label class="switch"><input type="checkbox" id="setNotif"><span></span></label></div>
-    <div class="set-row"><div>Δοκιμή ειδοποίησης<small>Ζητάει άδεια και προγραμματίζει ξανά</small></div>
-      <button class="set-btn" id="setNotifTest" type="button">Δοκιμή</button></div>
+    <div class="set-row"><div>Δοκιμή ειδοποίησης<small>Θα χτυπήσει σε 1 λεπτό, κλείσε την εφαρμογή να τη δεις</small></div>
+      <button class="set-btn" id="setNotifTest" type="button">Σε 1 λεπτό</button></div>
+    <div class="set-row"><div>Πρωινή ειδοποίηση<small>«Τι θέλετε να επιτύχετε σήμερα;» κάθε πρωί</small></div>
+      <label class="switch"><input type="checkbox" id="setMorning"><span></span></label></div>
+    <div class="set-row"><div>Ώρα πρωινής ειδοποίησης</div>
+      <input type="time" id="setMorningTime" value="08:00"></div>
+    <div class="set-group">Αξιοπιστία ειδοποιήσεων</div>
+    <div class="set-row"><div>Έλεγχος<small id="notifReliability">Πάτα Έλεγχος για άδεια ειδοποιήσεων και ακριβές ξυπνητήρι</small></div>
+      <button class="set-btn" id="setNotifCheck" type="button">Έλεγχος</button></div>
+    <div class="set-row"><div>Άδεια ειδοποιήσεων<small>Να επιτρέπονται οι ειδοποιήσεις του UT</small></div>
+      <button class="set-btn" id="setNotifPerm" type="button">Άδεια</button></div>
+    <div class="set-row"><div>Ακριβές ξυπνητήρι<small>Να χτυπάει στην ώρα του, όχι αργότερα</small></div>
+      <button class="set-btn" id="setExactAlarm" type="button">Ρύθμιση</button></div>
+    <div class="set-row"><div>Μπαταρία χωρίς περιορισμούς<small>Xiaomi: Ρυθμίσεις → Εφαρμογές → UpScale Tasks → Μπαταρία → Χωρίς περιορισμούς, και Αυτόματη εκκίνηση ανοιχτή</small></div>
+      <button class="set-btn" id="setBattery" type="button">Οδηγίες</button></div>
     <div class="set-row"><div>Ήχος ολοκλήρωσης «ντιν»<small>Παίζει όταν ολοκληρώνεις δουλειά</small></div>
       <label class="switch"><input type="checkbox" id="setDing"><span></span></label></div>
     <div class="set-row"><div>Δοκιμή ήχου</div>
@@ -1144,7 +1157,7 @@ let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles"
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
 const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Emails με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 /* Ρυθμίσεις χρήστη (4.9): μένουν στη συσκευή. */
-let SETTINGS={notifications:true,ding:true,theme:"system",weekStart:1,hiddenViews:[]};
+let SETTINGS={notifications:true,ding:true,theme:"system",weekStart:1,hiddenViews:[],morning:true,morningTime:"08:00"};
 try{Object.assign(SETTINGS,JSON.parse(localStorage.getItem("upscale-settings")||"{}"))}catch(e){}
 if(!Array.isArray(SETTINGS.hiddenViews))SETTINGS.hiddenViews=[];
 function saveSettings(){localStorage.setItem("upscale-settings",JSON.stringify(SETTINGS));applyTheme()}
@@ -1226,7 +1239,37 @@ $("category").innerHTML=CATEGORIES.map(x=>`<option>${x}</option>`).join("");
 function notificationId(task){
   let h=0;const str=task.id+":"+task.reminder+":"+(task.reminderVersion||1);
   for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;
-  return Math.abs(h)%2000000000+1;
+  return Math.abs(h)%1900000000+1;
+}
+const NOTIF_TEST_ID=1999999998,NOTIF_MORNING_ID=1999999999;
+async function setupNotificationChannel(plugin){
+  try{
+    if(plugin.createChannel)await plugin.createChannel({id:"reminders",name:"Υπενθυμίσεις",description:"Υπενθυμίσεις εργασιών UpScale Tasks",importance:5,visibility:1,vibration:true});
+  }catch(e){}
+  try{
+    if(plugin.registerActionTypes)await plugin.registerActionTypes({types:[{id:"task-reminder",actions:[
+      {id:"complete",title:"Ολοκλήρωση"},
+      {id:"snooze",title:"Αναβολή 1 ώρα"}
+    ]}]});
+  }catch(e){}
+}
+function reminderBody(x){
+  const parts=[x.list||"Εργασίες"];
+  if(x.due){
+    const d=new Date(x.due+"T12:00:00");
+    parts.push(d.toLocaleDateString("el-GR",{weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"}));
+  }
+  if(x.reminder){
+    const r=new Date(x.reminder);
+    if(!isNaN(r))parts.push(r.toLocaleTimeString("el-GR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Athens"}));
+  }
+  return parts.join(" · ");
+}
+function nextMorningDate(){
+  const [h,m]=String(SETTINGS.morningTime||"08:00").split(":").map(n=>parseInt(n,10)||0);
+  const d=new Date();d.setHours(h,m,0,0);
+  if(d.getTime()<=Date.now())d.setDate(d.getDate()+1);
+  return d;
 }
 async function scheduleNativeNotifications(requestPermission=false){
   const plugin=NativeNotifications();
@@ -1240,21 +1283,77 @@ async function scheduleNativeNotifications(requestPermission=false){
     let perm=await plugin.checkPermissions();
     if(perm.display!=="granted"&&requestPermission)perm=await plugin.requestPermissions();
     if(perm.display!=="granted")return;
+    await setupNotificationChannel(plugin);
     const pending=await plugin.getPending();
-    if(pending.notifications.length)
-      await plugin.cancel({notifications:pending.notifications.map(n=>({id:n.id}))});
+    const toCancel=pending.notifications.filter(n=>n.id!==NOTIF_TEST_ID);
+    if(toCancel.length)
+      await plugin.cancel({notifications:toCancel.map(n=>({id:n.id}))});
     const now=Date.now();
     const notifications=tasks
       .filter(x=>!x.done&&!x.deleted&&!x.archived&&x.reminder&&new Date(x.reminder).getTime()>now)
       .map(x=>({
         id:notificationId(x),
-        title:x.sos?"SOS — UpScale Tasks":"UpScale Tasks",
-        body:x.title,
+        title:"Υπενθύμιση "+x.title,
+        body:reminderBody(x),
         schedule:{at:new Date(x.reminder),allowWhileIdle:true},
+        channelId:"reminders",
+        group:"upscale-reminders",
+        actionTypeId:"task-reminder",
         extra:{taskId:x.id}
       }));
+    if(SETTINGS.morning){
+      const t=today();
+      const count=tasks.filter(x=>!x.done&&!x.deleted&&!x.archived&&(isMyDay(x)||x.due===t)).length;
+      notifications.push({
+        id:NOTIF_MORNING_ID,
+        title:"Τι θέλετε να επιτύχετε σήμερα;",
+        body:count?count+" εργασίες στη Μέρα μου":"Άνοιξε τη Μέρα μου να διαλέξεις",
+        schedule:{at:nextMorningDate(),every:"day",allowWhileIdle:true},
+        channelId:"reminders",
+        group:"upscale-reminders",
+        extra:{morning:true}
+      });
+    }
     if(notifications.length)await plugin.schedule({notifications});
   }catch(e){/* σιωπηλά: η εφαρμογή δουλεύει και χωρίς ειδοποιήσεις */}
+}
+async function scheduleTestNotification(){
+  const plugin=NativeNotifications();
+  const at=new Date(Date.now()+60000);
+  if(plugin){
+    let perm=await plugin.checkPermissions();
+    if(perm.display!=="granted")perm=await plugin.requestPermissions();
+    if(perm.display!=="granted"){$("status").textContent="Οι ειδοποιήσεις δεν επιτράπηκαν.";return false}
+    await setupNotificationChannel(plugin);
+    await plugin.schedule({notifications:[{
+      id:NOTIF_TEST_ID,
+      title:"Υπενθύμιση Δοκιμή ειδοποίησης UT",
+      body:"Εργασίες · τώρα",
+      schedule:{at,allowWhileIdle:true},
+      channelId:"reminders",group:"upscale-reminders",actionTypeId:"task-reminder",
+      extra:{test:true}
+    }]});
+  }else if("Notification" in window){
+    const perm=await Notification.requestPermission();
+    if(perm!=="granted"){$("status").textContent="Οι ειδοποιήσεις δεν επιτράπηκαν.";return false}
+    setTimeout(()=>{try{new Notification("Υπενθύμιση Δοκιμή ειδοποίησης UT",{body:"Εργασίες · τώρα"})}catch(e){}},60000);
+  }else{$("status").textContent="Αυτή η συσκευή δεν υποστηρίζει ειδοποιήσεις.";return false}
+  $("status").textContent="Δοκιμαστική ειδοποίηση σε 1 λεπτό. Κλείσε την εφαρμογή να τη δεις. 💖";
+  return true;
+}
+async function checkNotificationReliability(){
+  const el=$("notifReliability");if(!el)return;
+  const plugin=NativeNotifications();
+  if(!plugin){el.textContent="Στο browser δεν ελέγχονται άδειες κινητού. Στο Android app ελέγχονται εδώ.";return}
+  try{
+    const perm=await plugin.checkPermissions();
+    let exact="άγνωστο";
+    if(plugin.checkExactNotificationSetting){
+      const st=await plugin.checkExactNotificationSetting();
+      exact=st.exact_alarm==="granted"?"ναι":"όχι, πάτα Ρύθμιση";
+    }
+    el.textContent="Άδεια ειδοποιήσεων: "+(perm.display==="granted"?"ναι":"όχι, πάτα Άδεια")+" · Ακριβές ξυπνητήρι: "+exact+" · Μπαταρία: βάλε Χωρίς περιορισμούς στις ρυθμίσεις Xiaomi";
+  }catch(e){el.textContent="Δεν μπόρεσα να ελέγξω τώρα. Πάτα Άδεια και Ακριβές ξυπνητήρι."}
 }
 function openTaskFromNotification(taskId){
   const x=tasks.find(t=>t.id===taskId);
@@ -1269,8 +1368,20 @@ async function initNativeNotifications(){
   if(local&&!nativeListenersReady){
     nativeListenersReady=true;
     try{
+      await setupNotificationChannel(local);
       await local.addListener("localNotificationActionPerformed",e=>{
-        openTaskFromNotification(e.notification?.extra?.taskId);
+        const extra=e.notification?.extra||{};
+        if(extra.morning){view="myday";activeList="";document.body.classList.remove("home");render();return}
+        const x=tasks.find(t=>t.id===extra.taskId);
+        if(e.actionId==="complete"&&x){setTaskDone(x,true);return}
+        if(e.actionId==="snooze"&&x){
+          const base=Math.max(Date.now(),new Date(x.reminder||Date.now()).getTime());
+          const r=new Date(base+3600000);
+          x.reminder=new Date(r.getTime()-r.getTimezoneOffset()*60000).toISOString().slice(0,16);
+          x.reminderVersion=(x.reminderVersion||1)+1;x.notified=false;x.updatedAt=Date.now();
+          save();render();return;
+        }
+        openTaskFromNotification(extra.taskId);
       });
     }catch(err){}
   }
@@ -2971,6 +3082,9 @@ function closeAccount(){
 }
 function renderSettings(){
   $("setNotif").checked=!!SETTINGS.notifications;
+  $("setMorning").checked=!!SETTINGS.morning;
+  $("setMorningTime").value=SETTINGS.morningTime||"08:00";
+  checkNotificationReliability();
   $("setDing").checked=!!SETTINGS.ding;
   $("setTheme").value=SETTINGS.theme;
   $("setWeekStart").value=String(SETTINGS.weekStart);
@@ -3012,7 +3126,15 @@ $("setNotif").onchange=async e=>{
 };
 $("setNotifTest").onclick=async()=>{
   if(!SETTINGS.notifications){SETTINGS.notifications=true;saveSettings();renderSettings()}
-  $("pushBtn").click();
+  await scheduleTestNotification();
+};
+$("setMorning").onchange=async e=>{SETTINGS.morning=e.target.checked;saveSettings();await scheduleNativeNotifications(true)};
+$("setMorningTime").onchange=async e=>{SETTINGS.morningTime=e.target.value||"08:00";saveSettings();await scheduleNativeNotifications(false)};
+$("setNotifCheck").onclick=()=>checkNotificationReliability();
+$("setNotifPerm").onclick=async()=>{await scheduleNativeNotifications(true);await checkNotificationReliability()};
+$("setExactAlarm").onclick=async()=>{await ensureExactAlarms();await checkNotificationReliability()};
+$("setBattery").onclick=()=>{
+  $("notifReliability").textContent="Xiaomi: Ρυθμίσεις → Εφαρμογές → UpScale Tasks → Μπαταρία → Χωρίς περιορισμούς. Μετά Ασφάλεια → Αυτόματη εκκίνηση → UpScale Tasks ανοιχτή. Έτσι δεν τις κόβει η εξοικονόμηση μπαταρίας.";
 };
 $("setDing").onchange=e=>{SETTINGS.ding=e.target.checked;saveSettings()};
 $("setDingTest").onclick=()=>{const was=SETTINGS.ding;SETTINGS.ding=true;playDing();SETTINGS.ding=was};
@@ -3074,7 +3196,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="5.3";
+const APP_VERSION="5.4";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
