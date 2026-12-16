@@ -233,13 +233,25 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   .drag-handle{color:#9a9a9a;font-size:17px;padding:6px 2px}
   .steps{color:#d6d6d6;font-size:13px}
   .empty{color:#fff}
-  /* Μπάρα προσθήκης κάτω, πλήρες πλάτος */
-  #desktopAdd{display:flex;align-items:center;gap:14px;margin-top:14px;
-    background:rgba(36,36,36,.85);border-radius:4px;padding:13px 16px}
-  #desktopAdd .plus{color:#fff;font-size:20px;line-height:1}
-  #desktopAdd input{flex:1;background:transparent;border:0;color:#fff;
-    font-size:15px;padding:0;outline:none}
-  #desktopAdd input::placeholder{color:#d6d6d6}
+  /* Μπάρα προσθήκης κάτω, πλήρες πλάτος, όπως MS To Do:
+     ήρεμη: «+  Προσθήκη εργασίας»· με εστίαση/κείμενο: κενός κύκλος και δρομέας δίπλα του.
+     Σταθερό ύψος και σταθερή θέση εικονιδίου, χωρίς πήδημα και χωρίς κομμένο κείμενο. */
+  #desktopAdd{display:flex;align-items:center;gap:12px;margin-top:14px;height:52px;
+    background:rgba(36,36,36,.85);border-radius:4px;padding:0 16px;cursor:text}
+  #desktopAdd .add-ico{flex:0 0 22px;width:22px;height:22px;display:flex;
+    align-items:center;justify-content:center}
+  #desktopAdd .plus{color:#fff;font-size:22px;font-weight:300;line-height:1}
+  #desktopAdd .circle{display:none;width:20px;height:20px;border:2px solid #fff;
+    border-radius:50%;box-sizing:border-box}
+  #desktopAdd:focus-within .plus,
+  #desktopAdd:has(input:not(:placeholder-shown)) .plus{display:none}
+  #desktopAdd:focus-within .circle,
+  #desktopAdd:has(input:not(:placeholder-shown)) .circle{display:block}
+  #desktopAdd input{flex:1;min-width:0;background:transparent;border:0;color:#fff;
+    font-size:15px;line-height:1.4;padding:0 0 0 2px;margin:0;outline:none;
+    caret-color:#fff}
+  #desktopAdd input::placeholder{color:#d6d6d6;opacity:1}
+  #desktopAdd input:focus::placeholder{color:transparent}
   /* Προτάσεις: εικονίδιο πάνω δεξιά, δίπλα στο μενού */
   #fab{display:none}
   #suggest{right:86px;top:26px;bottom:auto;width:42px;height:36px;padding:0;
@@ -385,7 +397,7 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
       </label>
     </div>
     <div id="tasks"></div>
-    <form id="desktopAdd" autocomplete="off"><span class="plus">+</span>
+    <form id="desktopAdd" autocomplete="off"><span class="add-ico" aria-hidden="true"><span class="plus">+</span><span class="circle"></span></span>
       <input id="desktopTitle" placeholder="Προσθήκη εργασίας" aria-label="Προσθήκη εργασίας"></form>
   </section>
 </main>
@@ -771,6 +783,7 @@ $("addForm").onsubmit=e=>{
   tasks.unshift({id:crypto.randomUUID(),title:$("title").value.trim(),due:$("due").value,list:$("list").value,category:$("category").value,sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDay:view==="myday"&&!activeList,archived:false,deleted:false,updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
   $("title").value="";$("due").value="";$("addForm").classList.remove("open");save();render();
 };
+$("desktopAdd").onclick=()=>$("desktopTitle").focus();
 $("desktopAdd").onsubmit=e=>{
   e.preventDefault();
   const title=$("desktopTitle").value.trim();if(!title)return;
@@ -1041,7 +1054,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.8";
+const APP_VERSION="1.9";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
