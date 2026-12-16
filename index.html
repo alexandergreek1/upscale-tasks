@@ -280,7 +280,8 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
 .suggest-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid #3a3a3a}
 .suggest-circle{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d0d0;background:transparent;padding:0;margin-top:2px}
 .suggest-circle:hover{border-color:#6cb8f5;background:rgba(108,184,245,.15)}
-.suggest-main{flex:1;min-width:0}
+.suggest-main{flex:1;min-width:0;cursor:pointer}
+.suggest-main:hover .suggest-title{text-decoration:underline}
 .suggest-title{font-size:15px;line-height:1.35;color:#fff;overflow-wrap:anywhere}
 .suggest-meta{font-size:12.5px;color:#bdbdbd;margin-top:3px;display:flex;gap:6px;flex-wrap:wrap}
 .suggest-meta .overdue{color:#ff9d94}
@@ -1179,7 +1180,7 @@ function renderSuggestions(){
     ${rows.map(x=>`<div class="suggest-row">
       <button class="suggest-circle" data-suggest-done="${x.id}" type="button"
         title="Ολοκλήρωση" aria-label="Ολοκλήρωση: ${esc(x.title)}"></button>
-      <div class="suggest-main"><div class="suggest-title">${esc(x.title)}</div>
+      <div class="suggest-main" data-suggest-open="${x.id}" title="Άνοιγμα εργασίας"><div class="suggest-title">${esc(x.title)}</div>
         <div class="suggest-meta"><span>${esc(x.list)}</span>${x.due?'<span class="sep-dot">·</span>':""}${suggestDueLabel(x,t)}
         ${x.sos?'<span>★</span>':""}${x.repeat?'<span title="Επαναλαμβανόμενη">↻</span>':""}
         ${x.notes?'<span title="Σημείωση">▤</span>':""}</div></div>
@@ -1190,6 +1191,10 @@ function renderSuggestions(){
   document.querySelectorAll("[data-suggest-add]").forEach(el=>el.onclick=()=>{
     const x=tasks.find(task=>task.id===el.dataset.suggestAdd);if(!x)return;
     x.myDay=true;x.updatedAt=Date.now();save();render();
+  });
+  document.querySelectorAll("[data-suggest-open]").forEach(el=>el.onclick=()=>{
+    const id=el.dataset.suggestOpen;
+    closeSuggestions();openEdit(id);
   });
   document.querySelectorAll("[data-suggest-done]").forEach(el=>el.onclick=()=>{
     const x=tasks.find(task=>task.id===el.dataset.suggestDone);if(!x)return;
@@ -1636,7 +1641,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="2.5";
+const APP_VERSION="2.6";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
