@@ -178,6 +178,9 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 .pemail{display:none}
 #desktopAdd{display:none}
 @media(min-width:821px){
+  .task{cursor:grab}
+  .task:active{cursor:grabbing}
+  .task button,.task input{cursor:pointer}
   html,body{height:100%}
   body{overflow:hidden;background:#242424}
   main{display:grid;grid-template-columns:300px 1fr;gap:0;max-width:none;height:100vh;
@@ -646,7 +649,7 @@ body.search-open #searchView{display:flex}
   <aside id="home">
     <div class="profile"><div class="avatar">ΑΣ</div>
       <div><div class="pname">Αλέξανδρος Σουρτζής</div>
-      <div class="pmail">UpScale Tasks</div><div class="pemail">alexandros.sourtzis@hotmail.com</div></div>
+      <div class="pmail">UpScale Tasks</div><div class="pemail">docmasters22@gmail.com</div></div>
       <button id="searchBtn" type="button" aria-label="Αναζήτηση" title="Αναζήτηση"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5.5 5.5"/></svg></button></div>
     <nav class="nav" id="views"></nav>
     <hr class="sep"><nav class="nav" id="lists"></nav>
@@ -1306,11 +1309,8 @@ function render(){
      οι άλλες κάρτες μετατοπίζονται ζωντανά ανοίγοντας κενό στη θέση
      εισαγωγής, και κοντά στις άκρες η λίστα κυλάει αυτόματα
      (auto-scroll) για μετακίνηση μακριά. Ποντίκι και αφή. */
-  document.querySelectorAll("[data-drag]").forEach(handle=>{
-    handle.addEventListener("pointerdown",event=>{
-      if(event.button!==undefined&&event.button!==0)return;
-      event.preventDefault();
-      const card=handle.closest(".task");
+  const startDrag=(card,event,threshold,holdMs)=>{
+      const handle=card;
       const container=$("tasks");
       const section=doneRows.some(t=>t.id===card.dataset.taskId)?doneRows:rows;
       const from=section.findIndex(t=>t.id===card.dataset.taskId);
@@ -1336,7 +1336,7 @@ function render(){
         return {el,idx:section.findIndex(t=>t.id===el.dataset.taskId),
           center:r.top+startScroll+r.height/2};
       });
-      let moved=false,lastY=startY,target=from,raf=0,finished=false;
+      let moved=false,lastY=startY,target=from,raf=0,finished=false,holdTimer=0;
       try{handle.setPointerCapture(event.pointerId)}catch(_){}
       const update=()=>{
         const dy=(lastY-startY)+(scrollPos()-startScroll);
@@ -1365,7 +1365,7 @@ function render(){
         raf=requestAnimationFrame(autoScroll);
       };
       const cleanup=()=>{
-        finished=true;cancelAnimationFrame(raf);
+        finished=true;cancelAnimationFrame(raf);clearTimeout(holdTimer);
         handle.removeEventListener("pointermove",onMove);
         handle.removeEventListener("pointerup",onUp);
         handle.removeEventListener("pointercancel",onCancel);
@@ -1374,22 +1374,26 @@ function render(){
         card.classList.remove("dragging");card.style.transform="";
         siblings.forEach(el=>{el.classList.remove("drag-shift");el.style.transform=""});
       };
+      const activate=()=>{
+        if(moved||finished)return;
+        moved=true;
+        card.classList.add("dragging");
+        document.body.classList.add("drag-active");
+        siblings.forEach(el=>el.classList.add("drag-shift"));
+        raf=requestAnimationFrame(autoScroll);
+        update();
+      };
+      if(holdMs)holdTimer=setTimeout(activate,holdMs);
       const onMove=e=>{
         lastY=e.clientY;
-        if(!moved&&Math.abs(lastY-startY)>4){
-          moved=true;
-          card.classList.add("dragging");
-          document.body.classList.add("drag-active");
-          siblings.forEach(el=>el.classList.add("drag-shift"));
-          raf=requestAnimationFrame(autoScroll);
-        }
+        if(!moved&&Math.abs(lastY-startY)>threshold)activate();
         if(moved)update();
       };
       const onUp=()=>{
         const wasMoved=moved,to=target;
         cleanup();
+        if(wasMoved)window.__suppressTaskClick=Date.now();
         if(!wasMoved||to===from){if(wasMoved)render();return}
-        window.__suppressTaskClick=true;
         const slots=section.map(t=>t.order).sort((a,b)=>a-b);
         const reordered=[...section];
         const [dragged]=reordered.splice(from,1);
@@ -1401,19 +1405,42 @@ function render(){
         $("sortMode").value="manual";
         save();render();
       };
-      const onCancel=()=>{cleanup();render()};
+      const onCancel=()=>{if(moved)window.__suppressTaskClick=Date.now();cleanup();render()};
       const onKey=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();onCancel()}};
       handle.addEventListener("pointermove",onMove);
       handle.addEventListener("pointerup",onUp);
       handle.addEventListener("pointercancel",onCancel);
       document.addEventListener("keydown",onKey,true);
+  };
+  /* Λαβή αριστερά: σύρσιμο παντού (κινητό + desktop), όπως πριν */
+  document.querySelectorAll("[data-drag]").forEach(handle=>{
+    handle.addEventListener("pointerdown",event=>{
+      if(event.button!==undefined&&event.button!==0)return;
+      event.preventDefault();
+      startDrag(handle.closest(".task"),event,4,0);
     });
   });
+  /* Desktop (>=821px): σύρσιμο από κάθε σημείο της κάρτας.
+     Απλό κλικ ανοίγει την εργασία· πάτημα και κίνηση >6px ή
+     κράτημα ~250ms ξεκινά σύρσιμο. Checkbox/αστέρι/κουμπιά
+     δουλεύουν κανονικά και δεν ξεκινούν σύρσιμο. */
+  if(window.matchMedia("(min-width:821px)").matches){
+    document.querySelectorAll(".task[data-task-id]").forEach(card=>{
+      card.addEventListener("pointerdown",event=>{
+        if(event.button!==undefined&&event.button!==0)return;
+        if(event.pointerType==="touch")return;
+        if(event.target.closest("button,input,a,select,textarea,label"))return;
+        event.preventDefault();
+        startDrag(card,event,6,250);
+      });
+    });
+  }
   if(document.body.classList.contains("suggest-open"))renderSuggestions();
   document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>openEdit(el.dataset.edit));
-  document.querySelectorAll(".task .body").forEach(el=>el.onclick=()=>{
-    if(window.__suppressTaskClick){window.__suppressTaskClick=false;return}
-    selectedTaskId=el.closest(".task").dataset.taskId;openEdit(selectedTaskId);
+  document.querySelectorAll(".task[data-task-id]").forEach(el=>el.onclick=e=>{
+    if(window.__suppressTaskClick&&Date.now()-window.__suppressTaskClick<600){window.__suppressTaskClick=0;return}
+    if(e.target.closest("button,input,a,select,textarea,label"))return;
+    selectedTaskId=el.dataset.taskId;openEdit(selectedTaskId);
   });
 }
 $("addForm").onsubmit=e=>{
@@ -2034,7 +2061,7 @@ $("tasks").addEventListener("contextmenu",e=>{
     startX=e.clientX;startY=e.clientY;
     clearTimeout(timer);
     timer=setTimeout(()=>{
-      window.__suppressTaskClick=true;
+      window.__suppressTaskClick=Date.now();
       openCtxMenu(row.dataset.taskId,startX,startY);
       if(navigator.vibrate)navigator.vibrate(15);
     },550);
@@ -2047,7 +2074,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="4.0";
+const APP_VERSION="4.1";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
