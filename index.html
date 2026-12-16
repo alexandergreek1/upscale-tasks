@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UpScale Tasks — Οι Δουλειές μου</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="icon.svg">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#2563eb">
 <style>
 :root{--blue:#2563eb;--bg:#f4f6fb;--card:#fff;--text:#172033;--muted:#687386;--line:#e2e7f0;--red:#dc2626;--green:#15803d}
@@ -31,6 +31,12 @@ input,select{font:inherit;padding:11px;border:1px solid var(--line);border-radiu
 .badge.late{background:#fee2e2;color:var(--red)}.badge.today{background:#dcfce7;color:var(--green)}
 .steps{margin:8px 0 0 2px;display:grid;gap:4px;font-size:14px}.steps label{display:flex;gap:8px;align-items:center}.steps input{width:17px;height:17px;accent-color:var(--blue)}.steps .sdone{text-decoration:line-through;color:var(--muted)}
 .empty{text-align:center;color:var(--muted);padding:36px 10px}.status{font-size:13px;color:var(--muted)}
+#syncStatus{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin:10px 2px 0}
+#syncStatus .dot{width:9px;height:9px;border-radius:50%;background:#9aa0a6;flex:none}
+#syncStatus.ok .dot{background:#34a853}
+#syncStatus.busy .dot{background:#f9ab00}
+#syncStatus.err{color:#d93025}
+#syncStatus.err .dot{background:#d93025}
 dialog{border:0;border-radius:16px;padding:22px;max-width:520px;width:calc(100% - 28px)}dialog::backdrop{background:#0008}
 dialog label{display:grid;gap:6px;margin:12px 0;font-weight:650}dialog small{color:var(--muted);font-weight:400}
 @media(max-width:820px){main{grid-template-columns:1fr}aside{order:2}form.add{grid-template-columns:1fr 1fr}form.add input:first-child{grid-column:1/-1}}
@@ -655,6 +661,7 @@ body.search-open #searchView{display:flex}
     <hr class="sep"><nav class="nav" id="lists"></nav>
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
     <button id="homeSync" type="button" style="display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 12px;background:#e8efff;color:#2563eb;border:0;border-radius:10px;font-size:17px;font-weight:700;text-align:left">🔄 Συγχρονισμός</button>
+    <div id="syncStatus"><span class="dot"></span><span id="syncStatusText">Συγχρονισμός…</span></div>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
@@ -919,7 +926,7 @@ function save(announce=true,scheduleSync=true){
   queueNativeNotifications();
   if(scheduleSync&&localStorage.getItem("alex-todo-sync-url")){
     clearTimeout(window.__syncTimer);
-    window.__syncTimer=setTimeout(autoSync,1500);
+    window.__syncTimer=setTimeout(autoSync,500);
   }
   if(announce) $("status").textContent="Αποθηκεύτηκε σε αυτή τη συσκευή.";
 }
@@ -1304,7 +1311,7 @@ function render(){
   });
   document.querySelectorAll("[data-sos]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.sos);x.sos=!x.sos;x.updatedAt=Date.now();save();render()});
   document.querySelectorAll("[data-delete]").forEach(el=>el.onclick=()=>askDeleteTask(el.dataset.delete));
-  document.querySelectorAll("[data-archive]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.archive);x.archived=!x.archived;save();render()});
+  document.querySelectorAll("[data-archive]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.archive);x.archived=!x.archived;x.updatedAt=Date.now();save();render()});
   /* Χειροκίνητη σειρά με σύρσιμο σαν Microsoft To Do:
      οι άλλες κάρτες μετατοπίζονται ζωντανά ανοίγοντας κενό στη θέση
      εισαγωγής, και κοντά στις άκρες η λίστα κυλάει αυτόματα
@@ -1403,7 +1410,9 @@ function render(){
           if(t.order!==slots[i]){t.order=slots[i];t.updatedAt=now}
         });
         $("sortMode").value="manual";
-        save();render();
+        save(false,false);render();
+        /* Σύρσιμο = άμεσος συγχρονισμός στο παρασκήνιο, χωρίς μπλοκάρισμα */
+        clearTimeout(window.__syncTimer);autoSync();
       };
       const onCancel=()=>{if(moved)window.__suppressTaskClick=Date.now();cleanup();render()};
       const onKey=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();onCancel()}};
@@ -1980,26 +1989,54 @@ function applySyncResponse(remoteTasks,revAtStart){
   }
 }
 let syncInFlight=false,syncQueued=false;
+function setSyncStatus(state,text){
+  const el=$("syncStatus");if(!el)return;
+  el.className=state||"";
+  const t=$("syncStatusText");if(t)t.textContent=text;
+}
 async function autoSync(){
   const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
-  if(!url||!navigator.onLine)return;
+  if(!url){setSyncStatus("err","Δεν έχει ρυθμιστεί συγχρονισμός");return}
+  if(!navigator.onLine){setSyncStatus("err","Χωρίς σύνδεση, θα συγχρονιστεί μόνος του");return}
   if(syncInFlight){syncQueued=true;return}
   syncInFlight=true;
+  setSyncStatus("busy","Συγχρονισμός…");
   const revAtStart=localRev;
   const snapshot=tasks;
   try{
     const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks:snapshot,actor:"app",fcmToken:localStorage.getItem("upscale-fcm-token")||""})});
     const data=await r.json();
-    if(data.ok&&Array.isArray(data.tasks)){applySyncResponse(data.tasks,revAtStart);$("status").textContent="Συγχρονισμένο. 💖"}
-  }catch(e){$("status").textContent="Χωρίς σύνδεση τώρα. Οι αλλαγές μένουν εδώ και θα συγχρονιστούν μόνες τους."}
+    if(data.ok&&Array.isArray(data.tasks)){
+      applySyncResponse(data.tasks,revAtStart);
+      const now=new Date(),hh=String(now.getHours()).padStart(2,"0"),mm=String(now.getMinutes()).padStart(2,"0");
+      setSyncStatus("ok","Συγχρονίστηκε "+hh+":"+mm);
+      $("status").textContent="Συγχρονισμένο. 💖";
+    }else{
+      setSyncStatus("err","Ο συγχρονισμός απέτυχε, θα ξαναδοκιμάσει μόνος του");
+      clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,5000);
+    }
+  }catch(e){
+    setSyncStatus("err","Χωρίς σύνδεση τώρα, θα συγχρονιστεί μόνος του");
+    $("status").textContent="Χωρίς σύνδεση τώρα. Οι αλλαγές μένουν εδώ και θα συγχρονιστούν μόνες τους.";
+    clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,5000);
+  }
   finally{
     syncInFlight=false;
     if(syncQueued){syncQueued=false;clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,800)}
   }
 }
 window.addEventListener("online",autoSync);
+window.addEventListener("focus",autoSync);
+window.addEventListener("pageshow",autoSync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")autoSync()});
-setInterval(()=>{if(document.visibilityState==="visible")autoSync()},60000);
+setInterval(()=>{if(document.visibilityState==="visible")autoSync()},30000);
+try{
+  const CapApp=window.Capacitor?.Plugins?.App;
+  if(CapApp&&CapApp.addListener){
+    CapApp.addListener("appStateChange",state=>{if(state&&state.isActive)autoSync()});
+    CapApp.addListener("resume",autoSync);
+  }
+}catch(e){}
 // Σύνδεση με έναν σύνδεσμο: #sync=ΔΙΕΥΘΥΝΣΗ|ΚΛΕΙΔΙ αποθηκεύεται και καθαρίζεται από τη διεύθυνση.
 if(location.hash.startsWith("#sync=")){
   try{
@@ -2074,7 +2111,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="4.1";
+const APP_VERSION="4.2";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
