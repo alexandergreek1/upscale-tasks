@@ -334,6 +334,11 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
 .task .meta .badge.today{color:inherit;font-weight:400}
 .task .meta .badge.late{color:#c81e1e}
 @media(min-width:821px){.task .meta .badge.late{color:#ff9d94}.task .meta .badge.today{color:#bdbdbd}}
+
+.completed-head{display:flex;align-items:center;gap:8px;margin:18px 0 8px;padding:10px 14px;border:0;border-radius:8px;background:rgba(36,36,36,.85);color:#fff;font-size:16px;font-weight:600;cursor:pointer;width:auto}
+.completed-head .chev{transition:transform .15s}
+.completed-head.closed .chev{transform:rotate(-90deg)}
+@media(max-width:820px){.completed-head{background:#4a7d8c}}
 </style>
 </head>
 <body>
@@ -444,7 +449,7 @@ let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles"
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
 const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Ηλεκτρονικό ταχυδρομείο με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Athens"});
-let view="myday", activeList="";
+let view="myday",completedOpen=true, activeList="";
 /* Ηλεκτρονικό ταχυδρομείο με σημαία: μόνο κύρια/σημαντικά + σημαδεμένα.
    Κλικ = «το είδα» τοπικά. Διαγραφή εδώ = απόκρυψη τοπικά.
    Το email ΔΕΝ σβήνεται, ΔΕΝ πάει κάδο, ΔΕΝ αρχειοθετείται ποτέ. */
@@ -567,6 +572,8 @@ function queueNativeNotifications(){
   clearTimeout(nativeNotifTimer);
   nativeNotifTimer=setTimeout(()=>scheduleNativeNotifications(false),400);
 }
+const dingAudio=new Audio("ding.mp3");dingAudio.preload="auto";
+function playDing(){try{dingAudio.currentTime=0;dingAudio.play().catch(()=>{})}catch(e){}}
 function save(announce=true){
   localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
   queueNativeNotifications();
@@ -582,15 +589,14 @@ function visible(){
   return tasks.filter(x=>{if(x.deleted)return false;
     if(activeList&&x.list!==activeList)return false;
     if(view==="flagged")return false;
-    if(view==="tasks"&&!(x.list==="Εργασίες"&&!x.done))return false;
-    if(view==="today"&&!(x.due===t&&!x.done))return false;
-    if(view==="sos"&&!(x.sos&&!x.done))return false;
-    if(view==="late"&&!(x.due&&x.due<t&&!x.done))return false;
+    if(view==="tasks"&&x.list!=="Εργασίες")return false;
+    if(view==="today"&&x.due!==t)return false;
+    if(view==="sos"&&!x.sos)return false;
+    if(view==="late"&&!(x.due&&x.due<t))return false;
     if(view==="archive")return x.archived&&(!q||(x.title+" "+x.category+" "+x.list).toLowerCase().includes(q));
     if(x.archived)return false;
-    if(view==="myday"&&!((x.myDay||x.due===t)&&!x.done))return false;
+    if(view==="myday"&&!(x.myDay||x.due===t))return false;
     if(view==="done"&&!x.done)return false;
-    if(view!=="done"&&x.done)return false;
     return !q||(x.title+" "+x.category+" "+x.list+" "+(x.notes||"")).toLowerCase().includes(q);
   }).sort((a,b)=>{
     const mode=$("sortMode").value;
@@ -647,8 +653,11 @@ function render(){
     });
     return;
   }
-  const rows=visible();
-  $("tasks").innerHTML=rows.length?rows.map(x=>{
+  const allRows=visible();
+  const showCompletedSection=view!=="done"&&view!=="archive"&&view!=="flagged";
+  const rows=showCompletedSection?allRows.filter(x=>!x.done):allRows;
+  const doneRows=showCompletedSection?allRows.filter(x=>x.done):[];
+  const rowHtml=x=>{
     const yest=new Date(t+"T12:00:00");yest.setDate(yest.getDate()-1);
     const due=!x.due?"Χωρίς ημερομηνία":x.due===t?"Σήμερα":
       x.due===yest.toLocaleDateString("en-CA")?"Χθες":
@@ -671,9 +680,13 @@ function render(){
       <button class="ghost small" data-archive="${x.id}" type="button">${x.archived?"Επαναφορά":"Αρχείο"}</button>
       <button class="ghost small" data-delete="${x.id}" type="button">Διαγραφή</button>
     </article>`;
-  }).join(""):`<div class="empty">${view==="flagged"&&!activeList?"Κανένα email εδώ. 💖":"Τίποτα εδώ. Ωραία, καθαρά. 💖"}</div>`;
+  };
+  $("tasks").innerHTML=(rows.length?rows.map(rowHtml).join(""):`<div class="empty">Τίποτα εδώ. Ωραία, καθαρά. 💖</div>`)
+    +(doneRows.length?`<button class="completed-head ${completedOpen?"":"closed"}" id="completedToggle" type="button" aria-expanded="${completedOpen}"><span class="chev">⌄</span> Ολοκληρώθηκε ${doneRows.length}</button>`
+      +(completedOpen?doneRows.map(rowHtml).join(""):""):"");
+  const ct=$("completedToggle"); if(ct)ct.onclick=()=>{completedOpen=!completedOpen;render()};
   document.querySelectorAll("[data-done]").forEach(el=>el.onchange=()=>{
-    const x=tasks.find(t=>t.id===el.dataset.done);x.done=el.checked;
+    const x=tasks.find(t=>t.id===el.dataset.done);x.done=el.checked;x.updatedAt=Date.now();if(el.checked)playDing();
     if(el.checked&&x.repeat){
       const next=structuredClone(x);next.id=crypto.randomUUID();next.done=false;next.archived=false;
       next.steps=next.steps.map(st=>({...st,done:false}));
@@ -865,7 +878,7 @@ function renderSuggestions(){
   });
   document.querySelectorAll("[data-suggest-done]").forEach(el=>el.onclick=()=>{
     const x=tasks.find(task=>task.id===el.dataset.suggestDone);if(!x)return;
-    x.done=true;x.updatedAt=Date.now();save();render();
+    x.done=true;x.updatedAt=Date.now();playDing();save();render();
   });
 }
 function openSuggestions(){
@@ -1024,7 +1037,7 @@ scheduleNativeNotifications(false);
 initNativeNotifications();
 
 
-const APP_VERSION="1.6";
+const APP_VERSION="1.7";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
