@@ -913,6 +913,8 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <div class="set-group">Ειδοποιήσεις και ήχος</div>
     <div class="set-row"><div>Ειδοποιήσεις υπενθυμίσεων<small>Τοπικά ξυπνητήρια στη συσκευή</small></div>
       <label class="switch"><input type="checkbox" id="setNotif"><span></span></label></div>
+    <div class="set-row"><div>Μεγάλες ειδοποιήσεις<small>Μεγάλη κάρτα με εικόνα και μεγάλο κείμενο, σαν Temu, στην κλειδωμένη οθόνη</small></div>
+      <label class="switch"><input type="checkbox" id="setBigNotif"><span></span></label></div>
     <div class="set-row"><div>Δοκιμή ειδοποίησης<small>Θα χτυπήσει σε 1 λεπτό, κλείσε την εφαρμογή να τη δεις</small></div>
       <button class="set-btn" id="setNotifTest" type="button">Σε 1 λεπτό</button></div>
     <div class="set-row"><div>Πρωινή ειδοποίηση<small>«Τι θέλετε να επιτύχετε σήμερα;» κάθε πρωί</small></div>
@@ -1157,7 +1159,7 @@ let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles"
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
 const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Emails με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 /* Ρυθμίσεις χρήστη (4.9): μένουν στη συσκευή. */
-let SETTINGS={notifications:true,ding:true,theme:"system",weekStart:1,hiddenViews:[],morning:true,morningTime:"08:00"};
+let SETTINGS={notifications:true,bigNotifications:true,ding:true,theme:"system",weekStart:1,hiddenViews:[],morning:true,morningTime:"08:00"};
 try{Object.assign(SETTINGS,JSON.parse(localStorage.getItem("upscale-settings")||"{}"))}catch(e){}
 if(!Array.isArray(SETTINGS.hiddenViews))SETTINGS.hiddenViews=[];
 function saveSettings(){localStorage.setItem("upscale-settings",JSON.stringify(SETTINGS));applyTheme()}
@@ -1244,7 +1246,13 @@ function notificationId(task){
 const NOTIF_TEST_ID=1999999998,NOTIF_MORNING_ID=1999999999;
 async function setupNotificationChannel(plugin){
   try{
-    if(plugin.createChannel)await plugin.createChannel({id:"reminders",name:"Υπενθυμίσεις",description:"Υπενθυμίσεις εργασιών UpScale Tasks",importance:5,visibility:1,vibration:true});
+    if(plugin.createChannel){
+      await plugin.createChannel({id:"reminders",name:"Υπενθυμίσεις",description:"Υπενθυμίσεις εργασιών UpScale Tasks",importance:5,visibility:1,vibration:true});
+      /* Ξεχωριστό κανάλι για μεγάλες ειδοποιήσεις: οι ρυθμίσεις καναλιού
+         δεν αλλάζουν μετά τη δημιουργία, οπότε νέο id = σίγουρο
+         heads-up, ήχος, δόνηση, δημόσια στην κλειδωμένη οθόνη. */
+      await plugin.createChannel({id:"reminders-big",name:"Μεγάλες υπενθυμίσεις",description:"Μεγάλες κάρτες υπενθυμίσεων UpScale Tasks με εικόνα",importance:5,visibility:1,vibration:true,lights:true,lightColor:"#0e7c86"});
+    }
   }catch(e){}
   try{
     if(plugin.registerActionTypes)await plugin.registerActionTypes({types:[{id:"task-reminder",actions:[
@@ -1264,6 +1272,16 @@ function reminderBody(x){
     if(!isNaN(r))parts.push(r.toLocaleTimeString("el-GR",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Athens"}));
   }
   return parts.join(" · ");
+}
+/* Μεγάλες ειδοποιήσεις σαν Temu (5.5): BigTextStyle με μεγάλο
+   κείμενο, μεγάλη εικόνα εφαρμογής, teal χρώμα επικεφαλίδας.
+   Κλειστό = απλή ειδοποίηση όπως πριν. */
+function notifChannelId(){return SETTINGS.bigNotifications?"reminders-big":"reminders"}
+function bigNotificationFields(title,body,extraText){
+  if(!SETTINGS.bigNotifications)return {};
+  const lines=["🔔 "+title,"",body];
+  if(extraText)lines.push("",extraText);
+  return {largeBody:lines.join("\n"),summaryText:"UpScale Tasks · Υπενθύμιση",largeIcon:"splash",iconColor:"#0e7c86"};
 }
 function nextMorningDate(){
   const [h,m]=String(SETTINGS.morningTime||"08:00").split(":").map(n=>parseInt(n,10)||0);
@@ -1295,8 +1313,9 @@ async function scheduleNativeNotifications(requestPermission=false){
         id:notificationId(x),
         title:"Υπενθύμιση "+x.title,
         body:reminderBody(x),
+        ...bigNotificationFields(x.title,reminderBody(x),x.notes?String(x.notes).slice(0,240):""),
         schedule:{at:new Date(x.reminder),allowWhileIdle:true},
-        channelId:"reminders",
+        channelId:notifChannelId(),
         group:"upscale-reminders",
         actionTypeId:"task-reminder",
         extra:{taskId:x.id}
@@ -1308,8 +1327,9 @@ async function scheduleNativeNotifications(requestPermission=false){
         id:NOTIF_MORNING_ID,
         title:"Τι θέλετε να επιτύχετε σήμερα;",
         body:count?count+" εργασίες στη Μέρα μου":"Άνοιξε τη Μέρα μου να διαλέξεις",
+        ...bigNotificationFields("Τι θέλετε να επιτύχετε σήμερα;",count?count+" εργασίες στη Μέρα μου":"Άνοιξε τη Μέρα μου να διαλέξεις","Άνοιξε τη Μέρα μου και διάλεξε τις δουλειές σου."),
         schedule:{at:nextMorningDate(),every:"day",allowWhileIdle:true},
-        channelId:"reminders",
+        channelId:notifChannelId(),
         group:"upscale-reminders",
         extra:{morning:true}
       });
@@ -1329,8 +1349,9 @@ async function scheduleTestNotification(){
       id:NOTIF_TEST_ID,
       title:"Υπενθύμιση Δοκιμή ειδοποίησης UT",
       body:"Εργασίες · τώρα",
+      ...bigNotificationFields("Δοκιμή ειδοποίησης UT","Εργασίες · τώρα","Έτσι θα φαίνονται οι μεγάλες ειδοποιήσεις σου, με εικόνα και μεγάλο κείμενο."),
       schedule:{at,allowWhileIdle:true},
-      channelId:"reminders",group:"upscale-reminders",actionTypeId:"task-reminder",
+      channelId:notifChannelId(),group:"upscale-reminders",actionTypeId:"task-reminder",
       extra:{test:true}
     }]});
   }else if("Notification" in window){
@@ -3082,6 +3103,7 @@ function closeAccount(){
 }
 function renderSettings(){
   $("setNotif").checked=!!SETTINGS.notifications;
+  $("setBigNotif").checked=SETTINGS.bigNotifications!==false;
   $("setMorning").checked=!!SETTINGS.morning;
   $("setMorningTime").value=SETTINGS.morningTime||"08:00";
   checkNotificationReliability();
@@ -3124,6 +3146,7 @@ $("setNotif").onchange=async e=>{
   if(SETTINGS.notifications){await scheduleNativeNotifications(true);await ensureExactAlarms()}
   else await scheduleNativeNotifications(false);
 };
+$("setBigNotif").onchange=async e=>{SETTINGS.bigNotifications=e.target.checked;saveSettings();await scheduleNativeNotifications(true)};
 $("setNotifTest").onclick=async()=>{
   if(!SETTINGS.notifications){SETTINGS.notifications=true;saveSettings();renderSettings()}
   await scheduleTestNotification();
@@ -3196,7 +3219,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="5.4";
+const APP_VERSION="5.5";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
