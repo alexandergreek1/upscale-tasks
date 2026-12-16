@@ -652,6 +652,27 @@ tasks.forEach((x,i)=>{x.order=x.order??i;x.steps=x.steps||[];x.notes=x.notes||""
 const $=id=>document.getElementById(id);
 $("todayLine").textContent=new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Europe/Athens"});
 function fillLists(){const h=LISTS.map(x=>`<option>${esc(x)}</option>`).join("");$("list").innerHTML=h}
+/* Λίστες που έρχονται από συγχρονισμό (π.χ. νέα λίστα «Υγεία» που
+   προστέθηκε στον διακομιστή) πρέπει να εμφανίζονται στην πλαϊνή
+   μπάρα: όποιο όνομα λίστας υπάρχει σε μη διαγραμμένη εργασία και
+   λείπει από το LISTS προστίθεται στο τέλος, με την υπάρχουσα σειρά
+   άθικτη (η «Εργασίες» μένει όπως ήταν). Τρέχει στο άνοιγμα και μετά
+   από κάθε συγχώνευση συγχρονισμού. */
+function ensureListsFromTasks(){
+  let changed=false;
+  for(const x of tasks||[]){
+    if(!x||x.deleted)continue;
+    const name=typeof x.list==="string"?x.list:"";
+    if(!name.trim())continue;
+    if(!LISTS.includes(name)){LISTS.push(name);changed=true}
+  }
+  if(changed){
+    localStorage.setItem("alex-todo-lists",JSON.stringify(LISTS));
+    fillLists();
+  }
+  return changed;
+}
+ensureListsFromTasks();
 fillLists();
 $("category").innerHTML=CATEGORIES.map(x=>`<option>${x}</option>`).join("");
 
@@ -1512,6 +1533,7 @@ function applySyncResponse(remoteTasks,revAtStart){
   const changedDuringSync=localRev!==revAtStart;
   const pushNeeded=changedDuringSync||needsPush(tasks,remoteTasks);
   tasks=mergeTasks(tasks,remoteTasks);
+  ensureListsFromTasks();
   save(false,false);
   render();
   if(pushNeeded){
@@ -1614,7 +1636,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="2.4";
+const APP_VERSION="2.5";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
