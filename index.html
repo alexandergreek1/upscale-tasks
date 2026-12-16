@@ -522,7 +522,7 @@ button.detail-row:hover{background:#363636}
   <div style="display:flex;gap:8px"><button class="ghost" id="pushBtn" type="button">Ειδοποιήσεις</button>
   <button class="ghost" id="syncBtn" type="button">Συγχρονισμός</button></div>
 </header>
-<div id="updateBanner" style="display:none;background:#2563eb;color:#fff;padding:calc(env(safe-area-inset-top) + 34px) 16px 14px;text-align:center;font-weight:700"></div>
+<div id="updateBanner" style="display:none;background:#2563eb;color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;font-size:14px;line-height:1.35;text-align:center;font-weight:600;position:relative"></div>
 <main>
   <aside id="home">
     <div class="profile"><div class="avatar">ΑΣ</div>
@@ -1708,14 +1708,15 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.1";
+const APP_VERSION="3.2";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
-   if(v.version&&versionNewer(v.version,APP_VERSION)){
+   if(v.version&&versionNewer(v.version,APP_VERSION)&&localStorage.getItem("alex-todo-dismissed-update")!==v.version){
      const b=$("updateBanner");
-     b.innerHTML=`Υπάρχει νέα έκδοση ${v.version}. <a href="${v.apk}" style="color:#fff;text-decoration:underline">Κατέβασέ την</a> και εγκατέστησέ την από πάνω, χωρίς να χάσεις τίποτα.`;
+     b.innerHTML=`Νέα έκδοση ${v.version} — <a href="${v.apk}" style="color:#fff;text-decoration:underline">Κατέβασέ την</a><button id="updateClose" type="button" aria-label="Κλείσιμο" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#fff;font-size:16px;line-height:1;padding:6px;cursor:pointer">✕</button>`;
      b.style.display="block";
+     $("updateClose").onclick=()=>{localStorage.setItem("alex-todo-dismissed-update",v.version);b.style.display="none"};
    }
  }).catch(()=>{});
 </script>
