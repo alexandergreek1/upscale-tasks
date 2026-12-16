@@ -913,7 +913,7 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <div class="set-group">Ειδοποιήσεις και ήχος</div>
     <div class="set-row"><div>Ειδοποιήσεις υπενθυμίσεων<small>Τοπικά ξυπνητήρια στη συσκευή</small></div>
       <label class="switch"><input type="checkbox" id="setNotif"><span></span></label></div>
-    <div class="set-row"><div>Μεγάλες ειδοποιήσεις<small>Μεγάλη κάρτα με εικόνα και μεγάλο κείμενο, σαν Temu, στην κλειδωμένη οθόνη</small></div>
+    <div class="set-row"><div>Μεγάλες ειδοποιήσεις<small>Μεγάλη κάρτα με μεγάλο κείμενο στην κλειδωμένη οθόνη</small></div>
       <label class="switch"><input type="checkbox" id="setBigNotif"><span></span></label></div>
     <div class="set-row"><div>Δοκιμή ειδοποίησης<small>Θα χτυπήσει σε 1 λεπτό, κλείσε την εφαρμογή να τη δεις</small></div>
       <button class="set-btn" id="setNotifTest" type="button">Σε 1 λεπτό</button></div>
@@ -1159,9 +1159,12 @@ let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles"
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
 const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Emails με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 /* Ρυθμίσεις χρήστη (4.9): μένουν στη συσκευή. */
-let SETTINGS={notifications:true,bigNotifications:true,ding:true,theme:"system",weekStart:1,hiddenViews:[],morning:true,morningTime:"08:00"};
+let SETTINGS={notifications:true,bigNotifications:false,ding:true,theme:"system",weekStart:1,hiddenViews:[],morning:true,morningTime:"08:00"};
 try{Object.assign(SETTINGS,JSON.parse(localStorage.getItem("upscale-settings")||"{}"))}catch(e){}
 if(!Array.isArray(SETTINGS.hiddenViews))SETTINGS.hiddenViews=[];
+/* 5.7 ασφάλεια: οι μεγάλες ειδοποιήσεις κλείνουν μία φορά μετά τα crash
+   5.5/5.6 στο Xiaomi. Ο χρήστης μπορεί να τις ξανανοίξει από Ρυθμίσεις. */
+if(!localStorage.getItem("upscale-notif-safe-57")){SETTINGS.bigNotifications=false;localStorage.setItem("upscale-notif-safe-57","1");localStorage.setItem("upscale-settings",JSON.stringify(SETTINGS))}
 function saveSettings(){localStorage.setItem("upscale-settings",JSON.stringify(SETTINGS));applyTheme()}
 function applyTheme(){
   let th=SETTINGS.theme;
@@ -1244,15 +1247,13 @@ function notificationId(task){
   return Math.abs(h)%1900000000+1;
 }
 const NOTIF_TEST_ID=1999999998,NOTIF_MORNING_ID=1999999999;
+let notifSetupDone=false;
 async function setupNotificationChannel(plugin){
+  if(notifSetupDone)return;
+  notifSetupDone=true;
   try{
-    if(plugin.createChannel){
+    if(plugin.createChannel)
       await plugin.createChannel({id:"reminders",name:"Υπενθυμίσεις",description:"Υπενθυμίσεις εργασιών UpScale Tasks",importance:5,visibility:1,vibration:true});
-      /* Ξεχωριστό κανάλι για μεγάλες ειδοποιήσεις: οι ρυθμίσεις καναλιού
-         δεν αλλάζουν μετά τη δημιουργία, οπότε νέο id = σίγουρο
-         heads-up, ήχος, δόνηση, δημόσια στην κλειδωμένη οθόνη. */
-      await plugin.createChannel({id:"reminders-big",name:"Μεγάλες υπενθυμίσεις",description:"Μεγάλες κάρτες υπενθυμίσεων UpScale Tasks με εικόνα",importance:5,visibility:1,vibration:true});
-    }
   }catch(e){}
   try{
     if(plugin.registerActionTypes)await plugin.registerActionTypes({types:[{id:"task-reminder",actions:[
@@ -1276,7 +1277,7 @@ function reminderBody(x){
 /* Μεγάλες ειδοποιήσεις σαν Temu: BigTextStyle με μεγάλο κείμενο.
    ΧΩΡΙΣ largeIcon: η εικόνα splash είναι τεράστια και έριχνε την
    εφαρμογή σε Xiaomi (5.5 crash, διορθώθηκε 5.6). */
-function notifChannelId(){return SETTINGS.bigNotifications?"reminders-big":"reminders"}
+function notifChannelId(){return "reminders"}
 function bigNotificationFields(title,body,extraText){
   if(!SETTINGS.bigNotifications)return {};
   const lines=["🔔 "+title,"",body];
@@ -1289,9 +1290,17 @@ function nextMorningDate(){
   if(d.getTime()<=Date.now())d.setDate(d.getDate()+1);
   return d;
 }
+let notifScheduleRunning=false,notifScheduleQueued=false,notifLastSignature="";
 async function scheduleNativeNotifications(requestPermission=false){
   const plugin=NativeNotifications();
   if(!plugin)return;
+  if(notifScheduleRunning){notifScheduleQueued=true;return}
+  notifScheduleRunning=true;
+  try{await scheduleNativeNotificationsInner(plugin,requestPermission)}catch(e){}
+  notifScheduleRunning=false;
+  if(notifScheduleQueued){notifScheduleQueued=false;setTimeout(()=>scheduleNativeNotifications(false),800)}
+}
+async function scheduleNativeNotificationsInner(plugin,requestPermission=false){
   if(!SETTINGS.notifications){
     try{const p=await plugin.getPending();
       if(p.notifications.length)await plugin.cancel({notifications:p.notifications.map(n=>({id:n.id}))});}catch(e){}
@@ -1302,13 +1311,10 @@ async function scheduleNativeNotifications(requestPermission=false){
     if(perm.display!=="granted"&&requestPermission)perm=await plugin.requestPermissions();
     if(perm.display!=="granted")return;
     await setupNotificationChannel(plugin);
-    const pending=await plugin.getPending();
-    const toCancel=pending.notifications.filter(n=>n.id!==NOTIF_TEST_ID);
-    if(toCancel.length)
-      await plugin.cancel({notifications:toCancel.map(n=>({id:n.id}))});
     const now=Date.now();
     const notifications=tasks
       .filter(x=>!x.done&&!x.deleted&&!x.archived&&x.reminder&&new Date(x.reminder).getTime()>now)
+      .sort((a,b)=>new Date(a.reminder)-new Date(b.reminder)).slice(0,50)
       .map(x=>({
         id:notificationId(x),
         title:"Υπενθύμιση "+x.title,
@@ -1334,6 +1340,13 @@ async function scheduleNativeNotifications(requestPermission=false){
         extra:{morning:true}
       });
     }
+    const signature=JSON.stringify(notifications.map(n=>[n.id,n.title,n.body,n.schedule.at&&new Date(n.schedule.at).getTime(),n.largeBody||""]));
+    if(signature===notifLastSignature)return;
+    notifLastSignature=signature;
+    const pending=await plugin.getPending();
+    const toCancel=pending.notifications.filter(n=>n.id!==NOTIF_TEST_ID);
+    if(toCancel.length)
+      await plugin.cancel({notifications:toCancel.map(n=>({id:n.id}))});
     if(notifications.length)await plugin.schedule({notifications});
   }catch(e){/* σιωπηλά: η εφαρμογή δουλεύει και χωρίς ειδοποιήσεις */}
 }
@@ -1350,7 +1363,7 @@ async function scheduleTestNotification(){
       id:NOTIF_TEST_ID,
       title:"Υπενθύμιση Δοκιμή ειδοποίησης UT",
       body:"Εργασίες · τώρα",
-      ...bigNotificationFields("Δοκιμή ειδοποίησης UT","Εργασίες · τώρα","Έτσι θα φαίνονται οι μεγάλες ειδοποιήσεις σου, με εικόνα και μεγάλο κείμενο."),
+      ...bigNotificationFields("Δοκιμή ειδοποίησης UT","Εργασίες · τώρα","Έτσι θα φαίνονται οι μεγάλες ειδοποιήσεις σου, με μεγάλο κείμενο."),
       schedule:{at,allowWhileIdle:true},
       channelId:notifChannelId(),group:"upscale-reminders",actionTypeId:"task-reminder",
       extra:{test:true}
@@ -2986,8 +2999,9 @@ $("pushBtn").onclick=async()=>{
 };
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js");
 render();
-scheduleNativeNotifications(false);
-initNativeNotifications();
+/* 5.7: καμία δουλειά ειδοποιήσεων στην εκκίνηση πριν φανεί η οθόνη.
+   Αναβολή 3 δευτερολέπτων, ώστε crash ειδοποιήσεων να μην ρίχνει το άνοιγμα. */
+setTimeout(()=>{try{scheduleNativeNotifications(false);initNativeNotifications()}catch(e){}},3000);
 
 
 
@@ -3105,7 +3119,7 @@ function closeAccount(){
 }
 function renderSettings(){
   $("setNotif").checked=!!SETTINGS.notifications;
-  $("setBigNotif").checked=SETTINGS.bigNotifications!==false;
+  $("setBigNotif").checked=!!SETTINGS.bigNotifications;
   $("setMorning").checked=!!SETTINGS.morning;
   $("setMorningTime").value=SETTINGS.morningTime||"08:00";
   checkNotificationReliability();
@@ -3221,7 +3235,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="5.6";
+const APP_VERSION="5.7";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
