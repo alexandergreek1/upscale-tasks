@@ -74,7 +74,9 @@ form.add{background:#ffffffee;border-radius:12px;padding:10px}
   padding:10px 6px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;flex:none}
 .drag-handle:active{cursor:grabbing;color:#2563eb}
 .task.dragging{opacity:.92;box-shadow:0 10px 24px #0004;position:relative;z-index:3}
-.task.drag-over{outline:2px dashed #2563eb;outline-offset:-2px}
+.task.drag-shift{transition:transform .18s ease;will-change:transform}
+.task.dragging{transition:none;cursor:grabbing;opacity:.96}
+body.drag-active{user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 .empty{color:#fff;font-size:17px}
 #fab{position:fixed;right:26px;bottom:26px;width:68px;height:68px;border-radius:50%;
   background:#4a7d8c;color:#fff;font-size:36px;line-height:1;box-shadow:0 6px 18px #0004;z-index:5}
@@ -1065,44 +1067,96 @@ function render(){
   document.querySelectorAll("[data-sos]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.sos);x.sos=!x.sos;x.updatedAt=Date.now();save();render()});
   document.querySelectorAll("[data-delete]").forEach(el=>el.onclick=()=>askDeleteTask(el.dataset.delete));
   document.querySelectorAll("[data-archive]").forEach(el=>el.onclick=()=>{const x=tasks.find(t=>t.id===el.dataset.archive);x.archived=!x.archived;save();render()});
-  /* Χειροκίνητη σειρά με σύρσιμο: ποντίκι και αφή, μέσω λαβής. */
+  /* Χειροκίνητη σειρά με σύρσιμο σαν Microsoft To Do:
+     οι άλλες κάρτες μετατοπίζονται ζωντανά ανοίγοντας κενό στη θέση
+     εισαγωγής, και κοντά στις άκρες η λίστα κυλάει αυτόματα
+     (auto-scroll) για μετακίνηση μακριά. Ποντίκι και αφή. */
   document.querySelectorAll("[data-drag]").forEach(handle=>{
     handle.addEventListener("pointerdown",event=>{
+      if(event.button!==undefined&&event.button!==0)return;
       event.preventDefault();
       const card=handle.closest(".task");
       const container=$("tasks");
+      const section=doneRows.some(t=>t.id===card.dataset.taskId)?doneRows:rows;
+      const from=section.findIndex(t=>t.id===card.dataset.taskId);
+      if(from<0)return;
+      const cardEls=section.map(t=>container.querySelector(`[data-task-id="${t.id}"]`)).filter(Boolean);
+      const siblings=cardEls.filter(el=>el!==card);
+      /* Περιοχή κύλισης: desktop το #tasks, κινητό η σελίδα */
+      const scroller=container.scrollHeight>container.clientHeight+2&&getComputedStyle(container).overflowY!=="visible"?container:null;
+      const scrollPos=()=>scroller?scroller.scrollTop:window.scrollY;
+      const startScroll=scrollPos();
       const startY=event.clientY;
-      const cardHeight=card.offsetHeight;
-      let moved=false;
-      card.classList.add("dragging");
-      handle.setPointerCapture(event.pointerId);
-      const onMove=e=>{
-        const dy=e.clientY-startY;
-        if(Math.abs(dy)>4)moved=true;
+      const cardRect=card.getBoundingClientRect();
+      const cardH=cardRect.height;
+      /* Ύψος θέσης = απόσταση διαδοχικών καρτών (ύψος + κενό) */
+      let slotH=cardH+6;
+      if(cardEls.length>1){
+        const a=cardEls[0].getBoundingClientRect(),b=cardEls[1].getBoundingClientRect();
+        if(Math.abs(b.top-a.top)>cardH*0.5)slotH=Math.abs(b.top-a.top);
+      }
+      /* Κέντρα αδελφών καρτών σε συντεταγμένες περιεχομένου (σταθερά) */
+      const centers=siblings.map(el=>{
+        const r=el.getBoundingClientRect();
+        return {el,idx:section.findIndex(t=>t.id===el.dataset.taskId),
+          center:r.top+startScroll+r.height/2};
+      });
+      let moved=false,lastY=startY,target=from,raf=0,finished=false;
+      try{handle.setPointerCapture(event.pointerId)}catch(_){}
+      const update=()=>{
+        const dy=(lastY-startY)+(scrollPos()-startScroll);
         card.style.transform=`translateY(${dy}px)`;
-        const siblings=[...container.querySelectorAll(".task:not(.dragging)")];
-        const after=siblings.find(el=>{
-          const r=el.getBoundingClientRect();
-          return e.clientY<r.top+r.height/2;
+        const center=cardRect.top+startScroll+dy+cardH/2;
+        target=centers.filter(c=>c.center<center).length;
+        centers.forEach(c=>{
+          let shift=0;
+          if(from<target&&c.idx>from&&c.idx<=target)shift=-slotH;
+          else if(from>target&&c.idx<from&&c.idx>=target)shift=slotH;
+          c.el.style.transform=shift?`translateY(${shift}px)`:"";
         });
-        siblings.forEach(el=>el.classList.toggle("drag-over",el===after));
-        card.dataset.dropBefore=after?after.dataset.taskId:"";
       };
-      const onUp=e=>{
+      const autoScroll=()=>{
+        if(finished)return;
+        const zone=76;
+        let top=0,bottom=window.innerHeight;
+        if(scroller){const r=scroller.getBoundingClientRect();top=r.top;bottom=r.bottom}
+        let speed=0;
+        if(lastY<top+zone)speed=-Math.max(2,14*(1-Math.max(0,lastY-top)/zone));
+        else if(lastY>bottom-zone)speed=Math.max(2,14*(1-Math.max(0,bottom-lastY)/zone));
+        if(speed){
+          if(scroller)scroller.scrollTop+=speed;else window.scrollBy(0,speed);
+          update();
+        }
+        raf=requestAnimationFrame(autoScroll);
+      };
+      const cleanup=()=>{
+        finished=true;cancelAnimationFrame(raf);
         handle.removeEventListener("pointermove",onMove);
         handle.removeEventListener("pointerup",onUp);
-        handle.removeEventListener("pointercancel",onUp);
-        card.classList.remove("dragging");
-        card.style.transform="";
-        container.querySelectorAll(".drag-over").forEach(el=>el.classList.remove("drag-over"));
-        if(!moved)return;
-        const from=rows.findIndex(t=>t.id===card.dataset.taskId);
-        const dropBefore=card.dataset.dropBefore;
-        let to=dropBefore?rows.findIndex(t=>t.id===dropBefore):rows.length;
-        if(to>from)to--;
-        if(from<0||to===from){render();return}
-        const slots=rows.map(t=>t.order).sort((a,b)=>a-b);
-        const reordered=[...rows];
+        handle.removeEventListener("pointercancel",onCancel);
+        document.removeEventListener("keydown",onKey,true);
+        document.body.classList.remove("drag-active");
+        card.classList.remove("dragging");card.style.transform="";
+        siblings.forEach(el=>{el.classList.remove("drag-shift");el.style.transform=""});
+      };
+      const onMove=e=>{
+        lastY=e.clientY;
+        if(!moved&&Math.abs(lastY-startY)>4){
+          moved=true;
+          card.classList.add("dragging");
+          document.body.classList.add("drag-active");
+          siblings.forEach(el=>el.classList.add("drag-shift"));
+          raf=requestAnimationFrame(autoScroll);
+        }
+        if(moved)update();
+      };
+      const onUp=()=>{
+        const wasMoved=moved,to=target;
+        cleanup();
+        if(!wasMoved||to===from){if(wasMoved)render();return}
+        window.__suppressTaskClick=true;
+        const slots=section.map(t=>t.order).sort((a,b)=>a-b);
+        const reordered=[...section];
         const [dragged]=reordered.splice(from,1);
         reordered.splice(to,0,dragged);
         const now=Date.now();
@@ -1112,9 +1166,12 @@ function render(){
         $("sortMode").value="manual";
         save();render();
       };
+      const onCancel=()=>{cleanup();render()};
+      const onKey=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();onCancel()}};
       handle.addEventListener("pointermove",onMove);
       handle.addEventListener("pointerup",onUp);
-      handle.addEventListener("pointercancel",onUp);
+      handle.addEventListener("pointercancel",onCancel);
+      document.addEventListener("keydown",onKey,true);
     });
   });
   if(document.body.classList.contains("suggest-open"))renderSuggestions();
@@ -1738,7 +1795,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.3";
+const APP_VERSION="3.4";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
