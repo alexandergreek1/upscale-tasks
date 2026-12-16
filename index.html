@@ -261,8 +261,9 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   /* Προτάσεις: εικονίδιο πάνω δεξιά, δίπλα στο μενού */
   #fab{display:none}
   #suggest{right:86px;top:26px;bottom:auto;width:42px;height:36px;padding:0;
-    border-radius:4px;background:rgba(36,36,36,.55);font-size:0;box-shadow:none}
-  #suggest::after{content:"💡";font-size:17px}
+    border-radius:4px;background:rgba(36,36,36,.55);font-size:0;box-shadow:none;
+    display:inline-flex;align-items:center;justify-content:center;color:#fff}
+  #suggest svg{width:20px;height:20px;flex:none}
   #suggest:hover{background:rgba(36,36,36,.8)}
   form.add.open{background:rgba(36,36,36,.92)}
   form.add.open input,form.add.open select{background:#2b2b2b;color:#fff;border-color:#454545}
@@ -1952,7 +1953,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.5";
+const APP_VERSION="3.6";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
