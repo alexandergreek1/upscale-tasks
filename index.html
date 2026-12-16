@@ -1251,7 +1251,7 @@ async function setupNotificationChannel(plugin){
       /* Ξεχωριστό κανάλι για μεγάλες ειδοποιήσεις: οι ρυθμίσεις καναλιού
          δεν αλλάζουν μετά τη δημιουργία, οπότε νέο id = σίγουρο
          heads-up, ήχος, δόνηση, δημόσια στην κλειδωμένη οθόνη. */
-      await plugin.createChannel({id:"reminders-big",name:"Μεγάλες υπενθυμίσεις",description:"Μεγάλες κάρτες υπενθυμίσεων UpScale Tasks με εικόνα",importance:5,visibility:1,vibration:true,lights:true,lightColor:"#0e7c86"});
+      await plugin.createChannel({id:"reminders-big",name:"Μεγάλες υπενθυμίσεις",description:"Μεγάλες κάρτες υπενθυμίσεων UpScale Tasks με εικόνα",importance:5,visibility:1,vibration:true});
     }
   }catch(e){}
   try{
@@ -1273,15 +1273,15 @@ function reminderBody(x){
   }
   return parts.join(" · ");
 }
-/* Μεγάλες ειδοποιήσεις σαν Temu (5.5): BigTextStyle με μεγάλο
-   κείμενο, μεγάλη εικόνα εφαρμογής, teal χρώμα επικεφαλίδας.
-   Κλειστό = απλή ειδοποίηση όπως πριν. */
+/* Μεγάλες ειδοποιήσεις σαν Temu: BigTextStyle με μεγάλο κείμενο.
+   ΧΩΡΙΣ largeIcon: η εικόνα splash είναι τεράστια και έριχνε την
+   εφαρμογή σε Xiaomi (5.5 crash, διορθώθηκε 5.6). */
 function notifChannelId(){return SETTINGS.bigNotifications?"reminders-big":"reminders"}
 function bigNotificationFields(title,body,extraText){
   if(!SETTINGS.bigNotifications)return {};
   const lines=["🔔 "+title,"",body];
   if(extraText)lines.push("",extraText);
-  return {largeBody:lines.join("\n"),summaryText:"UpScale Tasks · Υπενθύμιση",largeIcon:"splash",iconColor:"#0e7c86"};
+  return {largeBody:lines.join("\n"),summaryText:"UpScale Tasks · Υπενθύμιση"};
 }
 function nextMorningDate(){
   const [h,m]=String(SETTINGS.morningTime||"08:00").split(":").map(n=>parseInt(n,10)||0);
@@ -1341,6 +1341,7 @@ async function scheduleTestNotification(){
   const plugin=NativeNotifications();
   const at=new Date(Date.now()+60000);
   if(plugin){
+    try{
     let perm=await plugin.checkPermissions();
     if(perm.display!=="granted")perm=await plugin.requestPermissions();
     if(perm.display!=="granted"){$("status").textContent="Οι ειδοποιήσεις δεν επιτράπηκαν.";return false}
@@ -1354,6 +1355,7 @@ async function scheduleTestNotification(){
       channelId:notifChannelId(),group:"upscale-reminders",actionTypeId:"task-reminder",
       extra:{test:true}
     }]});
+    }catch(e){$("status").textContent="Η δοκιμή ειδοποίησης δεν μπόρεσε να προγραμματιστεί.";return false}
   }else if("Notification" in window){
     const perm=await Notification.requestPermission();
     if(perm!=="granted"){$("status").textContent="Οι ειδοποιήσεις δεν επιτράπηκαν.";return false}
@@ -3219,7 +3221,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="5.5";
+const APP_VERSION="5.6";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
