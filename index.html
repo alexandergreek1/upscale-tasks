@@ -551,6 +551,54 @@ button.detail-row:hover{background:#363636}
     color:#fff;font-size:15px;font-weight:600}
   #tasks{padding-bottom:24px}
 }
+
+/* Αναζήτηση σαν Microsoft To Do: φακός πάνω δεξιά, πλήρης οθόνη */
+#searchBtn{margin-left:auto;background:transparent;border:0;color:#2563eb;
+  font-size:26px;line-height:1;padding:8px;flex:none;cursor:pointer}
+#searchBtn svg{width:26px;height:26px;display:block}
+#searchView{position:fixed;inset:0;z-index:25;background:#fff;color:#1b1b1b;
+  display:none;flex-direction:column}
+body.search-open #searchView{display:flex}
+.search-head{display:flex;align-items:center;gap:6px;
+  padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;
+  border-bottom:1px solid #e3e3e3;flex:none}
+.search-head button{background:transparent;border:0;color:#1b1b1b;
+  font-size:24px;line-height:1;padding:8px;cursor:pointer;flex:none}
+#searchInput{flex:1;min-width:0;border:0;outline:0;background:transparent;
+  font-size:19px;color:#1b1b1b;padding:8px 4px}
+#searchInput::placeholder{color:#8a8a8a}
+#searchClear{visibility:hidden;color:#444}
+#searchResults{flex:1;overflow-y:auto;padding:10px 12px calc(env(safe-area-inset-bottom) + 24px)}
+.search-hint{color:#777;font-size:15px;padding:18px 6px}
+.search-row{display:flex;align-items:center;gap:12px;background:#fff;
+  border:1px solid #ececec;border-radius:6px;padding:12px 14px;margin-bottom:6px;
+  cursor:pointer;box-shadow:0 1px 2px #0001}
+.search-row .s-circle{width:26px;height:26px;border-radius:50%;flex:none;
+  border:1.5px solid #767676;background:#fff;color:#fff;font-size:15px;
+  line-height:1;padding:0;cursor:pointer}
+.search-row.done .s-circle{background:#2563eb;border-color:#2563eb}
+.search-row .s-body{flex:1;min-width:0}
+.search-row .s-title{font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.search-row.done .s-title{color:#8a8a8a;text-decoration:line-through}
+.search-row .s-meta{font-size:13px;color:#777;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.search-row .s-meta .late{color:#c81e1e;font-weight:600}
+.search-row .s-snippet{font-size:14px;color:#444;line-height:1.4;margin-top:4px;
+  overflow-wrap:anywhere}
+.search-row .s-snippet mark{background:#fff3a3;color:inherit;padding:0 1px}
+.search-row .s-star{background:transparent;border:0;font-size:24px;color:#767676;
+  padding:2px 0 2px 4px;flex:none;cursor:pointer}
+.search-row .s-star.on{color:#3b5bdb}
+@media(min-width:821px){
+  #searchBtn{color:#6cb8f5}
+  #searchView{background:#242424;color:#f3f3f3}
+  .search-head{border-bottom-color:#3a3a3a}
+  .search-head button{color:#f3f3f3}
+  #searchInput{color:#fff}
+  .search-row{background:#2e2e2e;border-color:#3a3a3a}
+  .search-row .s-meta{color:#a6a6a6}
+  .search-row .s-snippet{color:#d6d6d6}
+}
 </style>
 </head>
 <body>
@@ -564,8 +612,8 @@ button.detail-row:hover{background:#363636}
   <aside id="home">
     <div class="profile"><div class="avatar">ΑΣ</div>
       <div><div class="pname">Αλέξανδρος Σουρτζής</div>
-      <div class="pmail">UpScale Tasks</div><div class="pemail">alexandros.sourtzis@hotmail.com</div></div></div>
-    <input id="search" placeholder="Αναζήτηση" aria-label="Αναζήτηση">
+      <div class="pmail">UpScale Tasks</div><div class="pemail">alexandros.sourtzis@hotmail.com</div></div>
+      <button id="searchBtn" type="button" aria-label="Αναζήτηση" title="Αναζήτηση"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5.5 5.5"/></svg></button></div>
     <nav class="nav" id="views"></nav>
     <hr class="sep"><nav class="nav" id="lists"></nav>
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
@@ -604,6 +652,15 @@ button.detail-row:hover{background:#363636}
 <button id="suggest" type="button" title="Προτάσεις"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>Προτάσεις</button>
 <button id="fab" type="button" aria-label="Νέα δουλειά">+</button>
 
+
+<div id="searchView" aria-label="Αναζήτηση">
+  <div class="search-head">
+    <button id="searchBack" type="button" aria-label="Πίσω">←</button>
+    <input id="searchInput" placeholder="Αναζήτηση" aria-label="Αναζήτηση" autocomplete="off">
+    <button id="searchClear" type="button" aria-label="Καθαρισμός">✕</button>
+  </div>
+  <div id="searchResults"></div>
+</div>
 
 <div id="suggestBackdrop"></div>
 <aside id="suggestPanel" aria-label="Προτάσεις" aria-hidden="true">
@@ -830,7 +887,7 @@ function save(announce=true,scheduleSync=true){
 }
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function visible(){
-  const q=$("search").value.trim().toLowerCase(), t=today();
+  const q="", t=today();
   return tasks.filter(x=>{if(x.deleted)return false;
     if(activeList&&x.list!==activeList)return false;
     if(view==="flagged")return false;
@@ -987,6 +1044,106 @@ document.addEventListener("keydown",e=>{
 });
 window.addEventListener("resize",closeCtxMenu);
 document.addEventListener("scroll",e=>{if(!e.target.closest?.("#ctxMenu"))closeCtxMenu()},true);
+
+/* Αναζήτηση σαν Microsoft To Do: φακός, πλήρης οθόνη, ζωντανά
+   αποτελέσματα σε τίτλο, σημειώσεις, λίστα και κατηγορία,
+   χωρίς τόνους (ταγκ = ταγκό). */
+function normSearch(str){
+  return String(str||"").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/ς/g,"σ");
+}
+function normWithMap(str){
+  let out="";const map=[];
+  [...String(str||"")].forEach((ch,i)=>{
+    const n=normSearch(ch);
+    for(const c of n){out+=c;map.push(i)}
+  });
+  return {text:out,map};
+}
+function searchSnippet(notes,terms){
+  const {text,map}=normWithMap(notes);
+  let best=-1,bestTerm="";
+  for(const term of terms){
+    const i=text.indexOf(term);
+    if(i>=0&&(best<0||i<best)){best=i;bestTerm=term}
+  }
+  if(best<0)return "";
+  const orig=[...String(notes||"")];
+  const startOrig=map[best]??0;
+  const endOrig=(map[best+bestTerm.length-1]??startOrig)+1;
+  const from=Math.max(0,startOrig-45), to=Math.min(orig.length,endOrig+70);
+  const pre=(from>0?"…":"")+orig.slice(from,startOrig).join("");
+  const mid=orig.slice(startOrig,endOrig).join("");
+  const post=orig.slice(endOrig,to).join("")+(to<orig.length?"…":"");
+  return esc(pre)+"<mark>"+esc(mid)+"</mark>"+esc(post);
+}
+function renderSearch(){
+  const raw=$("searchInput").value;
+  $("searchClear").style.visibility=raw?"visible":"hidden";
+  const terms=normSearch(raw).trim().split(/\s+/).filter(Boolean);
+  const box=$("searchResults");
+  if(!terms.length){
+    box.innerHTML='<div class="search-hint">Γράψε για να ψάξεις σε όλες τις εργασίες και τις σημειώσεις σου.</div>';
+    return;
+  }
+  const t=today();
+  const hits=tasks.filter(x=>{
+    if(x.deleted)return false;
+    const hay=normSearch(x.title+" "+(x.notes||"")+" "+x.list+" "+x.category);
+    return terms.every(term=>hay.includes(term));
+  }).sort((a,b)=>(a.done-b.done)||(a.order-b.order));
+  if(!hits.length){
+    box.innerHTML='<div class="search-hint">Κανένα αποτέλεσμα για «'+esc(raw.trim())+'».</div>';
+    return;
+  }
+  box.innerHTML=hits.map(x=>{
+    const yest=new Date(t+"T12:00:00");yest.setDate(yest.getDate()-1);
+    const due=!x.due?"":x.due===t?"Σήμερα":
+      x.due===yest.toLocaleDateString("en-CA")?"Χθες":
+      new Date(x.due+"T12:00:00").toLocaleDateString("el-GR",{weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"});
+    const late=x.due&&x.due<t&&!x.done;
+    const inTitle=terms.some(term=>normSearch(x.title).includes(term));
+    const snippet=(!inTitle&&x.notes)?searchSnippet(x.notes,terms):"";
+    return `<article class="search-row ${x.done?"done":""}" data-search-id="${x.id}">
+      <button class="s-circle" data-search-done="${x.id}" type="button" aria-label="Ολοκλήρωση">${x.done?"✓":""}</button>
+      <div class="s-body"><div class="s-title">${esc(x.title)}</div>
+      <div class="s-meta">${esc(x.list)}${due?` · <span class="${late?"late":""}">▦ ${due}</span>`:""}${x.archived?" · Αρχείο":""}</div>
+      ${snippet?`<div class="s-snippet">▤ ${snippet}</div>`:""}</div>
+      <button class="s-star ${x.sos?"on":""}" data-search-sos="${x.id}" type="button" title="Σημαντικό">${x.sos?"★":"☆"}</button>
+    </article>`;
+  }).join("");
+  box.querySelectorAll("[data-search-id]").forEach(el=>el.onclick=e=>{
+    if(e.target.closest("[data-search-done],[data-search-sos]"))return;
+    openEdit(el.dataset.searchId);
+  });
+  box.querySelectorAll("[data-search-done]").forEach(el=>el.onclick=()=>{
+    const x=tasks.find(task=>task.id===el.dataset.searchDone);
+    if(x){setTaskDone(x,!x.done);renderSearch()}
+  });
+  box.querySelectorAll("[data-search-sos]").forEach(el=>el.onclick=()=>{
+    const x=tasks.find(task=>task.id===el.dataset.searchSos);
+    if(x){x.sos=!x.sos;x.updatedAt=Date.now();save();render();renderSearch()}
+  });
+}
+function openSearch(){
+  document.body.classList.add("search-open");
+  renderSearch();
+  setTimeout(()=>$("searchInput").focus(),30);
+}
+function closeSearch(){
+  document.body.classList.remove("search-open");
+  $("searchInput").value="";
+}
+$("searchBtn").onclick=openSearch;
+$("searchBack").onclick=closeSearch;
+$("searchClear").onclick=()=>{$("searchInput").value="";renderSearch();$("searchInput").focus()};
+$("searchInput").oninput=renderSearch;
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&document.body.classList.contains("search-open")
+     &&!document.body.classList.contains("detail-open")
+     &&!document.querySelector("dialog[open]"))closeSearch();
+});
+
 function render(){
   const t=today(), open=tasks.filter(x=>!x.done&&!x.archived&&!x.deleted);
   const counts={all:open.length,today:open.filter(x=>x.due===t).length,sos:open.filter(x=>x.sos).length,
@@ -1198,7 +1355,7 @@ $("desktopAdd").onsubmit=e=>{
     updatedAt:Date.now(),order:Math.min(...tasks.map(t=>t.order??0),0)-1});
   $("desktopTitle").value="";save();render();$("desktopTitle").focus();
 };
-$("search").oninput=render;
+
 $("exportBtn").onclick=()=>{
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks,null,2)],{type:"application/json"}));
@@ -1795,7 +1952,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.4";
+const APP_VERSION="3.5";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
