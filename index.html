@@ -414,6 +414,101 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
   .suggest-row{padding:10px 0}
   .suggest-group{font-size:16px}
 }
+
+/* Λεπτομέρειες εργασίας: σκοτεινό πάνελ δεξιά όπως Microsoft To Do,
+   όχι τεράστιος λευκός διάλογος. Desktop 360px, κινητό πλήρης οθόνη. */
+#detailBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:29;
+  opacity:0;pointer-events:none;transition:opacity .25s}
+#detailPane{position:fixed;z-index:30;background:#242424;color:#f3f3f3;
+  display:flex;flex-direction:column;box-shadow:-8px 0 28px rgba(0,0,0,.4);
+  visibility:hidden;font-size:14.5px}
+#detailPane.open{visibility:visible}
+.detail-scroll{flex:1;overflow-y:auto;padding:10px 14px 14px;scrollbar-width:thin}
+.detail-top{display:flex;justify-content:flex-end;flex:none;padding:8px 10px 0}
+#detailClose{background:transparent;color:#e8e8e8;font-size:19px;line-height:1;
+  padding:7px 10px;border-radius:4px}
+#detailClose:hover{background:#3b3b3b}
+.detail-card{background:#2f2f2f;border-radius:6px;padding:6px 14px;margin-bottom:12px}
+.detail-title-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0 8px}
+.detail-check{flex:none;width:24px;height:24px;border-radius:50%;margin-top:3px;
+  border:1.5px solid #d0d0d0;background:transparent;padding:0;color:#fff;
+  font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center}
+.detail-check.done{background:#2b88d8;border-color:#2b88d8}
+#dTitle{flex:1;min-width:0;background:transparent;border:0;outline:none;resize:none;
+  color:#fff;font:inherit;font-size:19px;font-weight:650;line-height:1.35;
+  padding:0;overflow:hidden;overflow-wrap:anywhere}
+#dTitle.done{text-decoration:line-through;color:#a6a6a6}
+.detail-star{flex:none;background:transparent;color:#e8e8e8;font-size:21px;
+  line-height:1;padding:3px 2px;border-radius:4px}
+.detail-star.on{color:#6cb8f5}
+.detail-step{display:flex;align-items:center;gap:11px;min-height:40px;
+  border-top:1px solid #3a3a3a;padding:4px 0 4px 36px}
+.detail-step input[type=checkbox]{appearance:none;flex:none;width:19px;height:19px;
+  border:1.5px solid #d0d0d0;border-radius:50%;background:transparent;cursor:pointer;margin:0}
+.detail-step input[type=checkbox]:checked{background-color:#2b88d8;border-color:#2b88d8;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  background-size:12px;background-position:center;background-repeat:no-repeat}
+.detail-step .step-text{flex:1;min-width:0;background:transparent;border:0;outline:none;
+  color:#f3f3f3;font:inherit;font-size:14.5px;padding:4px 0}
+.detail-step .step-text.done{text-decoration:line-through;color:#a6a6a6}
+.detail-step .step-del{flex:none;background:transparent;color:#a6a6a6;font-size:15px;
+  padding:4px 6px;border-radius:4px}
+.detail-step .step-del:hover{color:#ff9d94;background:#3b3b3b}
+.detail-addstep{display:flex;align-items:center;gap:11px;min-height:44px;
+  border-top:1px solid #3a3a3a;padding:4px 0 8px 36px;color:#9ecbff}
+.detail-addstep .plus{font-size:19px;font-weight:300;line-height:1}
+#dNewStep{flex:1;min-width:0;background:transparent;border:0;outline:none;
+  color:#fff;font:inherit;font-size:14.5px;padding:4px 0}
+#dNewStep::placeholder{color:#9ecbff;opacity:1}
+.detail-row{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;
+  padding:6px 2px;background:transparent;border:0;color:#f3f3f3;font:inherit;
+  font-size:14.5px;text-align:left;border-radius:4px;position:relative}
+button.detail-row{cursor:pointer}
+button.detail-row:hover{background:#363636}
+.detail-row+.detail-row{border-top:1px solid #3a3a3a}
+.detail-row .d-ico{flex:0 0 20px;text-align:center;font-size:16px;color:#e8e8e8}
+.detail-row .d-label{flex:1;min-width:0;overflow-wrap:anywhere}
+.detail-row .d-value{color:#c8c8c8;font-size:13.5px}
+.detail-row .d-clear{flex:none;background:transparent;color:#c8c8c8;font-size:16px;
+  line-height:1;padding:5px 7px;border-radius:4px}
+.detail-row .d-clear:hover{background:#454545;color:#fff}
+.detail-row select{flex:1;min-width:0;background:transparent;border:0;outline:none;
+  color:#f3f3f3;font:inherit;font-size:14.5px;padding:6px 0;cursor:pointer;
+  appearance:none;-webkit-appearance:none}
+.detail-row select option{background:#2b2b2b;color:#f3f3f3}
+.detail-row .d-chev{flex:none;color:#a6a6a6;font-size:15px}
+.detail-row .d-hidden-input{position:absolute;inset:0;width:100%;height:100%;
+  opacity:0;pointer-events:none;border:0;padding:0}
+.detail-myday .d-label{color:#f3f3f3}
+.detail-notes{background:#2f2f2f;border-radius:6px;padding:12px 14px;margin-bottom:12px}
+#dNotes{width:100%;background:transparent;border:0;outline:none;resize:none;
+  color:#f3f3f3;font:inherit;font-size:14.5px;line-height:1.5;padding:0;
+  min-height:72px;overflow:hidden}
+#dNotes::placeholder{color:#a6a6a6}
+.detail-foot{flex:none;display:flex;align-items:center;gap:10px;
+  padding:10px 16px calc(env(safe-area-inset-bottom) + 12px);
+  border-top:1px solid #3a3a3a;color:#a6a6a6;font-size:12.5px}
+.detail-foot .updated{flex:1;text-align:center}
+#detailArchive{background:transparent;color:#c8c8c8;font-size:13px;padding:7px 9px;border-radius:4px}
+#detailArchive:hover{background:#3b3b3b;color:#fff}
+#detailDelete{background:transparent;color:#e8e8e8;font-size:17px;line-height:1;
+  padding:7px 9px;border-radius:4px}
+#detailDelete:hover{background:#3b3b3b;color:#ff9d94}
+@media(min-width:821px){
+  #detailPane{top:0;right:0;width:360px;max-width:92vw;height:100vh;height:100dvh;
+    transform:translateX(105%);transition:transform .25s ease}
+  #detailPane.open{transform:translateX(0)}
+  body.detail-open .panel{margin-right:360px}
+  .panel{transition:margin-right .25s ease}
+}
+@media(max-width:820px){
+  body.detail-open #detailBackdrop{opacity:1;pointer-events:auto}
+  #detailPane{inset:0;height:100dvh;transform:translateY(105%);
+    transition:transform .28s ease;padding-top:env(safe-area-inset-top)}
+  #detailPane.open{transform:translateY(0)}
+  .detail-scroll{padding:8px 12px 14px}
+  #dTitle{font-size:20px}
+}
 </style>
 </head>
 <body>
@@ -478,31 +573,16 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
   <div id="suggestBody"></div>
 </aside>
 
-<dialog id="editDialog">
-  <h2>Επεξεργασία δουλειάς</h2>
-  <label>Τίτλος <input id="eTitle"></label>
-  <label>Προθεσμία <input id="eDue" type="date"></label>
-  <label>Υπενθύμιση <small>Χτυπάει όσο η εφαρμογή είναι ανοιχτή.</small><input id="eReminder" type="datetime-local"></label>
-  <label>Λίστα <select id="eList"></select></label>
-  <label>Κατηγορία <select id="eCategory"></select></label>
-  <label>Επανάληψη <select id="eRepeat">
-    <option value="">Καμία</option><option value="daily">Κάθε μέρα</option>
-    <option value="weekly">Κάθε εβδομάδα</option><option value="monthly">Κάθε μήνα</option>
-    <option value="yearly">Κάθε χρόνο</option></select></label>
-  <label style="display:flex;gap:8px;align-items:center"><input id="eSos" type="checkbox" style="width:20px;height:20px"> SOS / Σημαντική</label>
-  <label style="display:flex;gap:8px;align-items:center"><input id="eMyDay" type="checkbox" style="width:20px;height:20px"> Στη Μέρα μου</label>
-  <label>Βήματα <small>Ένα βήμα σε κάθε γραμμή.</small>
-    <textarea id="eSteps" rows="4" style="font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px"></textarea></label>
-  <label>Σημειώσεις
-    <textarea id="eNotes" rows="3" style="font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px"></textarea></label>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="ghost" id="archiveEdit" type="button">Αρχείο</button>
-    <button class="ghost" id="deleteEdit" type="button" style="color:var(--red)">Διαγραφή</button>
-    <span style="flex:1"></span>
-    <button class="ghost" id="closeEdit" type="button">Άκυρο</button>
-    <button id="saveEdit" type="button">Αποθήκευση</button>
+<div id="detailBackdrop"></div>
+<aside id="detailPane" aria-label="Λεπτομέρειες εργασίας" aria-hidden="true">
+  <div class="detail-top"><button id="detailClose" type="button" aria-label="Κλείσιμο">✕</button></div>
+  <div class="detail-scroll" id="detailBody"></div>
+  <div class="detail-foot">
+    <button id="detailArchive" type="button">Αρχείο</button>
+    <span class="updated" id="detailUpdated"></span>
+    <button id="detailDelete" type="button" title="Διαγραφή εργασίας" aria-label="Διαγραφή εργασίας">🗑</button>
   </div>
-</dialog>
+</aside>
 
 <dialog id="syncDialog">
   <h2>Συγχρονισμός κινητού και υπολογιστή</h2>
@@ -571,9 +651,9 @@ if(!tasks){
 tasks.forEach((x,i)=>{x.order=x.order??i;x.steps=x.steps||[];x.notes=x.notes||"";x.repeat=x.repeat||"";x.reminder=x.reminder||"";x.myDay=!!x.myDay;x.archived=!!x.archived;x.deleted=!!x.deleted;x.updatedAt=x.updatedAt||0;x.reminderVersion=x.reminderVersion||1;x.timezone=x.timezone||"Europe/Athens"});
 const $=id=>document.getElementById(id);
 $("todayLine").textContent=new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Europe/Athens"});
-function fillLists(){const h=LISTS.map(x=>`<option>${esc(x)}</option>`).join("");$("list").innerHTML=h;$("eList").innerHTML=h}
+function fillLists(){const h=LISTS.map(x=>`<option>${esc(x)}</option>`).join("");$("list").innerHTML=h}
 fillLists();
-$("category").innerHTML=CATEGORIES.map(x=>`<option>${x}</option>`).join("");$("eCategory").innerHTML=$("category").innerHTML;
+$("category").innerHTML=CATEGORIES.map(x=>`<option>${x}</option>`).join("");
 
 
 /* Γέφυρα Android (Capacitor): τοπικές ειδοποιήσεις με ξυπνητήρι στη συσκευή.
@@ -736,7 +816,7 @@ $("confirmDelete").onclick=()=>{
   pendingDeleteId=null;$("deleteDialog").close();
   if(!x)return;
   x.deleted=true;x.updatedAt=Date.now();
-  if(editingId===x.id&&$("editDialog").open)$("editDialog").close();
+  if(editingId===x.id)closeDetail();
   save();render();
 };
 $("deleteDialog").addEventListener("cancel",()=>{pendingDeleteId=null});
@@ -802,8 +882,7 @@ function ctxAction(action){
   if(action==="delete"){askDeleteTask(x.id);return}
   if(action==="due-pick"){
     openEdit(x.id);
-    const due=$("eDue");due.focus();
-    try{due.showPicker&&due.showPicker()}catch(e){}
+    const due=$("dDueInput");if(due){try{due.showPicker&&due.showPicker()}catch(e){due.focus()}}
     return;
   }
   if(action==="done"){setTaskDone(x,!x.done);return}
@@ -1041,8 +1120,6 @@ $("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync"
 $("homeSync").onclick=()=>$("syncBtn").click();
 $("menuSync").onclick=()=>{$("menu").hidden=true;$("syncBtn").click()};
 $("menuPush").onclick=()=>{$("menu").hidden=true;$("pushBtn").click()};
-$("archiveEdit").onclick=()=>{const x=tasks.find(t=>t.id===editingId);x.archived=!x.archived;x.updatedAt=Date.now();save();render();$("editDialog").close()};
-$("deleteEdit").onclick=()=>askDeleteTask(editingId);
 /* Προτάσεις (λάμπα): ΔΕΝ είναι τα Σημαντικά. Είναι προτάσεις για να μπουν
    στη Μέρα μου: χθεσινές/ληγμένες, σημερινές και επόμενες, όπως το Microsoft To Do. */
 function suggestDateLabel(iso){
@@ -1155,28 +1232,226 @@ $("newList").onclick=()=>{
   LISTS.push(name.trim());localStorage.setItem("alex-todo-lists",JSON.stringify(LISTS));fillLists();render();
 };
 let editingId=null;
-function openEdit(id){
-  const x=tasks.find(t=>t.id===id);editingId=id;
-  $("eTitle").value=x.title;$("eDue").value=x.due||"";$("eReminder").value=x.reminder||"";
-  $("eList").value=x.list;$("eCategory").value=x.category;$("eRepeat").value=x.repeat||"";
-  $("eSos").checked=x.sos;$("eMyDay").checked=x.myDay;$("eNotes").value=x.notes||"";
-  $("eSteps").value=x.steps.map(st=>st.text).join("\n");
-  $("editDialog").showModal();
+/* Λεπτομέρειες εργασίας σαν Microsoft To Do: σκοτεινό πάνελ δεξιά,
+   κάθε αλλαγή αποθηκεύεται αμέσως, χωρίς κουμπί Αποθήκευση. */
+function detailTask(){return tasks.find(t=>t.id===editingId)}
+function touchDetail(x){x.updatedAt=Date.now();save();render();renderDetail()}
+function autoGrow(el){if(!el)return;el.style.height="auto";el.style.height=el.scrollHeight+"px"}
+function fmtDetailDate(iso){
+  return new Date(iso+"T12:00:00").toLocaleDateString("el-GR",
+    {weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"});
 }
-$("closeEdit").onclick=()=>$("editDialog").close();
-$("saveEdit").onclick=()=>{
-  const x=tasks.find(t=>t.id===editingId);
-  const oldSteps=x.steps;
-  x.title=$("eTitle").value.trim()||x.title;x.due=$("eDue").value;
-  if(x.reminder!==$("eReminder").value){x.reminder=$("eReminder").value;x.reminderVersion=(x.reminderVersion||1)+1;x.notified=false}
-  x.timezone="Europe/Athens";
-  x.list=$("eList").value;x.category=$("eCategory").value;x.repeat=$("eRepeat").value;
-  x.updatedAt=Date.now();x.sos=$("eSos").checked;x.myDay=$("eMyDay").checked;x.notes=$("eNotes").value;
-  x.steps=$("eSteps").value.split("\n").map(t=>t.trim()).filter(Boolean)
-    .map(text=>({text,done:(oldSteps.find(st=>st.text===text)||{}).done||false}));
-  if(x.reminder&&"Notification" in window&&Notification.permission==="default")Notification.requestPermission();
-  save();render();$("editDialog").close();
+function renderDetail(){
+  const x=detailTask();if(!x)return;
+  const t=today();
+  const dueLabel=!x.due?"Προσθήκη προθεσμίας":
+    x.due===t?"Προθεσμία Σήμερα":"Προθεσμία "+fmtDetailDate(x.due);
+  const remLabel=x.reminder?"Υπενθύμιση":"Υπενθύμισέ μου";
+  const remValue=x.reminder?new Date(x.reminder).toLocaleString("el-GR",
+    {weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",
+     timeZone:"Europe/Athens"}):"";
+  const updated=x.updatedAt?new Date(x.updatedAt).toLocaleDateString("el-GR",
+    {weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"}):"";
+  $("detailUpdated").textContent=updated?"Ενημέρωση "+updated:"";
+  $("detailArchive").textContent=x.archived?"Επαναφορά":"Αρχείο";
+  $("detailBody").innerHTML=`
+  <div class="detail-card">
+    <div class="detail-title-row">
+      <button class="detail-check ${x.done?"done":""}" id="dDone" type="button"
+        title="${x.done?"Σήμανση ως μη ολοκληρωμένης":"Ολοκλήρωση"}"
+        aria-label="${x.done?"Σήμανση ως μη ολοκληρωμένης":"Ολοκλήρωση"}">${x.done?"✓":""}</button>
+      <textarea id="dTitle" rows="1" class="${x.done?"done":""}"
+        aria-label="Τίτλος εργασίας">${esc(x.title)}</textarea>
+      <button class="detail-star ${x.sos?"on":""}" id="dStar" type="button"
+        title="Σημαντικό" aria-label="Σημαντικό">${x.sos?"★":"☆"}</button>
+    </div>
+    ${x.steps.map((st,i)=>`<div class="detail-step">
+      <input type="checkbox" data-dstep="${i}" ${st.done?"checked":""} aria-label="Βήμα">
+      <input class="step-text ${st.done?"done":""}" data-dstep-text="${i}"
+        value="${esc(st.text)}" aria-label="Κείμενο βήματος">
+      <button class="step-del" data-dstep-del="${i}" type="button"
+        title="Διαγραφή βήματος" aria-label="Διαγραφή βήματος">✕</button>
+    </div>`).join("")}
+    <div class="detail-addstep"><span class="plus" aria-hidden="true">+</span>
+      <input id="dNewStep" placeholder="Προσθήκη βήματος" aria-label="Προσθήκη βήματος"
+        autocomplete="off"></div>
+  </div>
+  <div class="detail-card">
+    <div class="detail-row detail-myday">
+      <span class="d-ico" aria-hidden="true">☀</span>
+      <span class="d-label">${x.myDay?'Προστέθηκε στη λίστα "Η ημέρα μου"':'Προσθήκη στη λίστα "Η ημέρα μου"'}</span>
+      ${x.myDay?'<button class="d-clear" id="dMyDayOff" type="button" title="Κατάργηση από τη Μέρα μου" aria-label="Κατάργηση από τη Μέρα μου">✕</button>'
+               :'<button class="d-clear" id="dMyDayOn" type="button" title="Προσθήκη στη Μέρα μου" aria-label="Προσθήκη στη Μέρα μου">+</button>'}
+    </div>
+  </div>
+  <div class="detail-card">
+    <div class="detail-row">
+      <span class="d-ico" aria-hidden="true">⏰</span>
+      <button class="d-label" id="dReminderBtn" type="button"
+        style="background:transparent;border:0;color:inherit;font:inherit;text-align:left;padding:6px 0;cursor:pointer">${remLabel}${remValue?` <span class="d-value">${esc(remValue)}</span>`:""}</button>
+      ${x.reminder?'<button class="d-clear" id="dReminderClear" type="button" title="Κατάργηση υπενθύμισης" aria-label="Κατάργηση υπενθύμισης">✕</button>':""}
+      <input class="d-hidden-input" id="dReminderInput" type="datetime-local"
+        value="${esc(x.reminder||"")}" aria-label="Υπενθύμιση">
+    </div>
+    <div class="detail-row">
+      <span class="d-ico" aria-hidden="true">▦</span>
+      <button class="d-label" id="dDueBtn" type="button"
+        style="background:transparent;border:0;color:inherit;font:inherit;text-align:left;padding:6px 0;cursor:pointer">${dueLabel}</button>
+      ${x.due?'<button class="d-clear" id="dDueClear" type="button" title="Κατάργηση προθεσμίας" aria-label="Κατάργηση προθεσμίας">✕</button>':""}
+      <input class="d-hidden-input" id="dDueInput" type="date"
+        value="${esc(x.due||"")}" aria-label="Προθεσμία">
+    </div>
+    <label class="detail-row">
+      <span class="d-ico" aria-hidden="true">↻</span>
+      <select id="dRepeat" aria-label="Επανάληψη">
+        <option value="" ${!x.repeat?"selected":""}>Επανάληψη: Καμία</option>
+        <option value="daily" ${x.repeat==="daily"?"selected":""}>Καθημερινά</option>
+        <option value="weekly" ${x.repeat==="weekly"?"selected":""}>Εβδομαδιαία</option>
+        <option value="monthly" ${x.repeat==="monthly"?"selected":""}>Μηνιαία</option>
+        <option value="yearly" ${x.repeat==="yearly"?"selected":""}>Ετήσια</option>
+      </select><span class="d-chev" aria-hidden="true">›</span>
+    </label>
+  </div>
+  <div class="detail-card">
+    <label class="detail-row">
+      <span class="d-ico" aria-hidden="true">☰</span>
+      <span class="d-value" style="flex:none">Λίστα</span>
+      <select id="dList" aria-label="Λίστα">
+        ${LISTS.map(name=>`<option ${name===x.list?"selected":""}>${esc(name)}</option>`).join("")}
+      </select><span class="d-chev" aria-hidden="true">›</span>
+    </label>
+    <label class="detail-row">
+      <span class="d-ico" aria-hidden="true">▤</span>
+      <span class="d-value" style="flex:none">Κατηγορία</span>
+      <select id="dCategory" aria-label="Κατηγορία">
+        ${CATEGORIES.map(name=>`<option ${name===x.category?"selected":""}>${esc(name)}</option>`).join("")}
+      </select><span class="d-chev" aria-hidden="true">›</span>
+    </label>
+  </div>
+  <div class="detail-notes">
+    <textarea id="dNotes" placeholder="Προσθήκη σημείωσης"
+      aria-label="Σημειώσεις">${esc(x.notes||"")}</textarea>
+  </div>`;
+  bindDetail(x);
+  autoGrow($("dTitle"));autoGrow($("dNotes"));
+}
+function bindDetail(x){
+  $("dDone").onclick=()=>{setTaskDone(x,!x.done);renderDetail()};
+  $("dStar").onclick=()=>{x.sos=!x.sos;touchDetail(x)};
+  const title=$("dTitle");
+  title.oninput=()=>autoGrow(title);
+  const commitTitle=()=>{
+    const v=title.value.trim();
+    if(v&&v!==x.title){x.title=v;x.updatedAt=Date.now();save();render();
+      $("detailUpdated").textContent="Ενημέρωση "+new Date(x.updatedAt)
+        .toLocaleDateString("el-GR",{weekday:"short",day:"numeric",month:"short",timeZone:"Europe/Athens"})}
+    else title.value=x.title;
+    autoGrow(title);
+  };
+  title.onblur=commitTitle;
+  title.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();title.blur()}};
+  document.querySelectorAll("[data-dstep]").forEach(el=>el.onchange=()=>{
+    x.steps[+el.dataset.dstep].done=el.checked;touchDetail(x);
+  });
+  document.querySelectorAll("[data-dstep-text]").forEach(el=>{
+    el.onblur=()=>{
+      const i=+el.dataset.dstepText,v=el.value.trim();
+      if(!v){x.steps.splice(i,1);touchDetail(x);return}
+      if(v!==x.steps[i].text){x.steps[i].text=v;touchDetail(x)}
+    };
+    el.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();el.blur()}};
+  });
+  document.querySelectorAll("[data-dstep-del]").forEach(el=>el.onclick=()=>{
+    x.steps.splice(+el.dataset.dstepDel,1);touchDetail(x);
+  });
+  const newStep=$("dNewStep");
+  newStep.onkeydown=e=>{
+    if(e.key!=="Enter")return;
+    e.preventDefault();
+    const v=newStep.value.trim();if(!v)return;
+    x.steps.push({text:v,done:false});touchDetail(x);
+    const again=$("dNewStep");if(again)again.focus();
+  };
+  const myOn=$("dMyDayOn"),myOff=$("dMyDayOff");
+  if(myOn)myOn.onclick=()=>{x.myDay=true;touchDetail(x)};
+  if(myOff)myOff.onclick=()=>{x.myDay=false;touchDetail(x)};
+  const remInput=$("dReminderInput"),dueInput=$("dDueInput");
+  $("dReminderBtn").onclick=()=>{try{remInput.showPicker()}catch(e){remInput.focus();remInput.click()}};
+  remInput.onchange=()=>{
+    if(x.reminder!==remInput.value){
+      x.reminder=remInput.value;x.reminderVersion=(x.reminderVersion||1)+1;
+      x.notified=false;x.timezone="Europe/Athens";
+      if(x.reminder&&"Notification" in window&&Notification.permission==="default")
+        Notification.requestPermission();
+    }
+    touchDetail(x);
+  };
+  const remClear=$("dReminderClear");
+  if(remClear)remClear.onclick=()=>{
+    x.reminder="";x.reminderVersion=(x.reminderVersion||1)+1;x.notified=false;
+    touchDetail(x);
+  };
+  $("dDueBtn").onclick=()=>{try{dueInput.showPicker()}catch(e){dueInput.focus();dueInput.click()}};
+  dueInput.onchange=()=>{x.due=dueInput.value;touchDetail(x)};
+  const dueClear=$("dDueClear");
+  if(dueClear)dueClear.onclick=()=>{x.due="";touchDetail(x)};
+  $("dRepeat").onchange=e=>{x.repeat=e.target.value;touchDetail(x)};
+  $("dList").onchange=e=>{x.list=e.target.value;touchDetail(x)};
+  $("dCategory").onchange=e=>{x.category=e.target.value;touchDetail(x)};
+  const notes=$("dNotes");
+  let notesTimer=null;
+  notes.oninput=()=>{
+    autoGrow(notes);
+    clearTimeout(notesTimer);
+    notesTimer=setTimeout(()=>{
+      if(notes.value!==x.notes){x.notes=notes.value;x.updatedAt=Date.now();save();render()}
+    },600);
+  };
+  notes.onblur=()=>{
+    clearTimeout(notesTimer);
+    if(notes.value!==x.notes){x.notes=notes.value;x.updatedAt=Date.now();save();render()}
+  };
+}
+function commitDetailText(){
+  const x=detailTask();if(!x)return;
+  const title=$("dTitle"),notes=$("dNotes");let changed=false;
+  if(title){const v=title.value.trim();if(v&&v!==x.title){x.title=v;changed=true}}
+  if(notes&&notes.value!==x.notes){x.notes=notes.value;changed=true}
+  if(changed){x.updatedAt=Date.now();save();render()}
+}
+function openEdit(id){
+  const x=tasks.find(t=>t.id===id);if(!x)return;
+  if(editingId&&editingId!==id)commitDetailText();
+  editingId=id;selectedTaskId=id;
+  renderDetail();
+  const pane=$("detailPane");
+  pane.classList.add("open");pane.setAttribute("aria-hidden","false");
+  document.body.classList.add("detail-open");
+  $("detailBody").scrollTop=0;
+}
+function closeDetail(){
+  commitDetailText();
+  const pane=$("detailPane");
+  pane.classList.remove("open");pane.setAttribute("aria-hidden","true");
+  document.body.classList.remove("detail-open");
+  editingId=null;
+}
+$("detailClose").onclick=closeDetail;
+$("detailBackdrop").onclick=closeDetail;
+$("detailDelete").onclick=()=>{if(editingId)askDeleteTask(editingId)};
+$("detailArchive").onclick=()=>{
+  const x=detailTask();if(!x)return;
+  x.archived=!x.archived;x.updatedAt=Date.now();save();render();closeDetail();
 };
+document.addEventListener("click",e=>{
+  if(!document.body.classList.contains("detail-open"))return;
+  if(e.target.closest("#detailPane,.task,#ctxMenu,#deleteDialog,#suggestPanel,#suggest"))return;
+  closeDetail();
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&document.body.classList.contains("detail-open")
+     &&!document.querySelector("dialog[open]"))closeDetail();
+});
 setInterval(()=>{
   if(!("Notification" in window)||Notification.permission!=="granted")return;
   const now=new Date();
@@ -1339,7 +1614,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="2.3";
+const APP_VERSION="2.4";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
