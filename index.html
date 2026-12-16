@@ -2526,11 +2526,12 @@ $("tasks").addEventListener("contextmenu",e=>{
 })();
 
 /* Κουμπί πίσω κινητού (Android): δουλεύει σαν το βέλος πίσω μέσα
-   στην εφαρμογή, δεν βγάζει ποτέ απροειδοποίητα έξω.
-   Σειρά: παράθυρο/μενού/αναζήτηση/Προτάσεις/λεπτομέρειες κλείνουν,
-   μετά πίσω στην αρχική με τις λίστες (π.χ. από Προγραμματισμένη),
-   και μόνο στην αρχική, με δεύτερο πάτημα, ελαχιστοποίηση/έξοδος. */
-let lastHomeBackAt=0,allowHistoryExit=false;
+   στην εφαρμογή. Σειρά: παράθυρο/μενού/αναζήτηση/Προτάσεις/
+   λεπτομέρειες κλείνουν, μετά πίσω στην αρχική με τις λίστες
+   (π.χ. από Προγραμματισμένη). ΜΟΝΟ στην αρχική οθόνη λιστών
+   (προφίλ + έξυπνες λίστες + δικές του λίστες) ένα πάτημα πίσω
+   σημαίνει έξοδος/ελαχιστοποίηση. Πουθενά αλλού δεν βγαίνει. */
+let allowHistoryExit=false;
 function handleBackPress(){
   const dlg=document.querySelector("dialog[open]");
   if(dlg){if(dlg.id==="deleteDialog")pendingDeleteId=null;dlg.close();return true}
@@ -2548,17 +2549,11 @@ function handleBackPress(){
     view="myday";activeList="";render();return true;
   }
   if(!mobile)return false; /* desktop/web: κανονική πλοήγηση browser */
-  const now=Date.now();
-  if(now-lastHomeBackAt<2000){
-    lastHomeBackAt=0;
-    const CapApp=window.Capacitor?.Plugins?.App;
-    if(CapApp?.minimizeApp){CapApp.minimizeApp();return true}
-    if(CapApp?.exitApp){CapApp.exitApp();return true}
-    allowHistoryExit=true;history.back();return true;
-  }
-  lastHomeBackAt=now;
-  $("status").textContent="Πάτα ξανά πίσω για έξοδο από την εφαρμογή.";
-  return true;
+  /* Αρχική οθόνη λιστών: ένα πάτημα πίσω = έξοδος/ελαχιστοποίηση. */
+  const CapApp=window.Capacitor?.Plugins?.App;
+  if(CapApp?.minimizeApp){CapApp.minimizeApp();return true}
+  if(CapApp?.exitApp){CapApp.exitApp();return true}
+  allowHistoryExit=true;history.back();return true;
 }
 try{
   const CapApp=window.Capacitor?.Plugins?.App;
@@ -2576,7 +2571,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="4.6";
+const APP_VERSION="4.7";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
