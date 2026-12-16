@@ -2525,7 +2525,58 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="4.5";
+/* Κουμπί πίσω κινητού (Android): δουλεύει σαν το βέλος πίσω μέσα
+   στην εφαρμογή, δεν βγάζει ποτέ απροειδοποίητα έξω.
+   Σειρά: παράθυρο/μενού/αναζήτηση/Προτάσεις/λεπτομέρειες κλείνουν,
+   μετά πίσω στην αρχική με τις λίστες (π.χ. από Προγραμματισμένη),
+   και μόνο στην αρχική, με δεύτερο πάτημα, ελαχιστοποίηση/έξοδος. */
+let lastHomeBackAt=0,allowHistoryExit=false;
+function handleBackPress(){
+  const dlg=document.querySelector("dialog[open]");
+  if(dlg){if(dlg.id==="deleteDialog")pendingDeleteId=null;dlg.close();return true}
+  if(!$("ctxMenu").hidden){closeCtxMenu();return true}
+  if(!$("menu").hidden){$("menu").hidden=true;return true}
+  if(document.body.classList.contains("search-open")){closeSearch();return true}
+  if(document.body.classList.contains("suggest-open")){closeSuggestions();return true}
+  if(document.body.classList.contains("detail-open")){closeDetail();return true}
+  if($("addForm").classList.contains("open")){$("addForm").classList.remove("open");return true}
+  const mobile=window.matchMedia("(max-width:820px)").matches;
+  if(mobile&&!document.body.classList.contains("home")){
+    document.body.classList.add("home");return true;
+  }
+  if(!mobile&&(view!=="myday"||activeList)){
+    view="myday";activeList="";render();return true;
+  }
+  if(!mobile)return false; /* desktop/web: κανονική πλοήγηση browser */
+  const now=Date.now();
+  if(now-lastHomeBackAt<2000){
+    lastHomeBackAt=0;
+    const CapApp=window.Capacitor?.Plugins?.App;
+    if(CapApp?.minimizeApp){CapApp.minimizeApp();return true}
+    if(CapApp?.exitApp){CapApp.exitApp();return true}
+    allowHistoryExit=true;history.back();return true;
+  }
+  lastHomeBackAt=now;
+  $("status").textContent="Πάτα ξανά πίσω για έξοδο από την εφαρμογή.";
+  return true;
+}
+try{
+  const CapApp=window.Capacitor?.Plugins?.App;
+  if(CapApp&&CapApp.addListener)CapApp.addListener("backButton",()=>handleBackPress());
+}catch(e){}
+/* Fallback web/PWA: εγγραφή στο ιστορικό, ώστε το πίσω του browser
+   να κάνει το ίδιο με το κουμπί του κινητού. */
+try{
+  history.pushState({upscaleBack:true},"",location.href);
+  window.addEventListener("popstate",()=>{
+    if(allowHistoryExit)return;
+    if(handleBackPress()){
+      try{history.pushState({upscaleBack:true},"",location.href)}catch(e){}
+    }
+  });
+}catch(e){}
+
+const APP_VERSION="4.6";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
