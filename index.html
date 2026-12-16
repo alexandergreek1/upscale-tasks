@@ -563,7 +563,9 @@ button.detail-row:hover{background:#363636}
   .task .star.on{color:#3b5bdb}
   /* Καμία ορατή λαβή στο κινητό· αόρατη περιοχή σύρσιμου αριστερά,
      το παρατεταμένο πάτημα ανοίγει μενού όπως πριν */
-  .drag-handle{opacity:0;width:10px;flex:0 0 10px;padding:14px 0;margin-left:-8px}
+  .drag-handle{opacity:.45;width:28px;flex:0 0 28px;padding:14px 0;margin-left:-10px;font-size:18px;color:#8a8a8a}
+  .task{touch-action:pan-y}
+  body.drag-active .task{touch-action:none}
   .completed-head{display:inline-flex;width:auto;margin:14px 0 8px;
     padding:8px 14px;border-radius:6px;background:rgba(36,54,58,.55);
     color:#fff;font-size:15px;font-weight:600}
@@ -1424,7 +1426,7 @@ function render(){
      οι άλλες κάρτες μετατοπίζονται ζωντανά ανοίγοντας κενό στη θέση
      εισαγωγής, και κοντά στις άκρες η λίστα κυλάει αυτόματα
      (auto-scroll) για μετακίνηση μακριά. Ποντίκι και αφή. */
-  const startDrag=(card,event,threshold,holdMs)=>{
+  const startDrag=(card,event,threshold,holdMs,moveActivate)=>{
       const handle=card;
       const container=$("tasks");
       const section=doneRows.some(t=>t.id===card.dataset.taskId)?doneRows:rows;
@@ -1479,8 +1481,11 @@ function render(){
         }
         raf=requestAnimationFrame(autoScroll);
       };
+      const blockScroll=e=>{if(moved)e.preventDefault()};
+      document.addEventListener("touchmove",blockScroll,{passive:false});
       const cleanup=()=>{
-        finished=true;cancelAnimationFrame(raf);clearTimeout(holdTimer);
+        finished=true;window.__draggingTask=false;cancelAnimationFrame(raf);clearTimeout(holdTimer);
+        document.removeEventListener("touchmove",blockScroll,{passive:false});
         handle.removeEventListener("pointermove",onMove);
         handle.removeEventListener("pointerup",onUp);
         handle.removeEventListener("pointercancel",onCancel);
@@ -1491,7 +1496,8 @@ function render(){
       };
       const activate=()=>{
         if(moved||finished)return;
-        moved=true;
+        moved=true;window.__draggingTask=true;
+        if(event.pointerType==="touch"&&navigator.vibrate)navigator.vibrate(20);
         card.classList.add("dragging");
         document.body.classList.add("drag-active");
         siblings.forEach(el=>el.classList.add("drag-shift"));
@@ -1501,8 +1507,9 @@ function render(){
       if(holdMs)holdTimer=setTimeout(activate,holdMs);
       const onMove=e=>{
         lastY=e.clientY;
-        if(!moved&&Math.abs(lastY-startY)>threshold)activate();
-        if(moved)update();
+        if(!moved&&holdMs&&!moveActivate&&Math.abs(lastY-startY)>12){cleanup();return}
+        if(!moved&&(moveActivate||!holdMs)&&Math.abs(lastY-startY)>threshold)activate();
+        if(moved){if(e.cancelable)e.preventDefault();update()}
       };
       const onUp=()=>{
         const wasMoved=moved,to=target;
@@ -1522,7 +1529,7 @@ function render(){
         /* Σύρσιμο = άμεσος συγχρονισμός στο παρασκήνιο, χωρίς μπλοκάρισμα */
         clearTimeout(window.__syncTimer);autoSync();
       };
-      const onCancel=()=>{if(moved)window.__suppressTaskClick=Date.now();cleanup();render()};
+      const onCancel=()=>{const was=moved;if(was)window.__suppressTaskClick=Date.now();cleanup();if(was)render()};
       const onKey=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();onCancel()}};
       handle.addEventListener("pointermove",onMove);
       handle.addEventListener("pointerup",onUp);
@@ -1541,17 +1548,21 @@ function render(){
      Απλό κλικ ανοίγει την εργασία· πάτημα και κίνηση >6px ή
      κράτημα ~250ms ξεκινά σύρσιμο. Checkbox/αστέρι/κουμπιά
      δουλεύουν κανονικά και δεν ξεκινούν σύρσιμο. */
-  if(window.matchMedia("(min-width:821px)").matches){
-    document.querySelectorAll(".task[data-task-id]").forEach(card=>{
-      card.addEventListener("pointerdown",event=>{
-        if(event.button!==undefined&&event.button!==0)return;
-        if(event.pointerType==="touch")return;
-        if(event.target.closest("button,input,a,select,textarea,label"))return;
+  document.querySelectorAll(".task[data-task-id]").forEach(card=>{
+    card.addEventListener("pointerdown",event=>{
+      if(event.button!==undefined&&event.button!==0)return;
+      if(event.target.closest("button,input,a,select,textarea,label"))return;
+      if(event.pointerType==="touch"){
+        /* Κινητό: παρατεταμένο πάτημα οπουδήποτε στην κάρτα (350ms)
+           ξεκινά σύρσιμο· απλή κύλιση πριν από αυτό ακυρώνει,
+           απλό πάτημα ανοίγει την εργασία. */
+        startDrag(card,event,9999,350);
+      }else if(window.matchMedia("(min-width:821px)").matches){
         event.preventDefault();
-        startDrag(card,event,6,250);
-      });
+        startDrag(card,event,6,250,true);
+      }
     });
-  }
+  });
   if(document.body.classList.contains("suggest-open"))renderSuggestions();
   document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>openEdit(el.dataset.edit));
   document.querySelectorAll(".task[data-task-id]").forEach(el=>el.onclick=e=>{
@@ -2092,7 +2103,7 @@ function applySyncResponse(remoteTasks,revAtStart){
   localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
   persistLocalDb(false);
   queueNativeNotifications();
-  render();
+  if(!window.__draggingTask)render();
   if(pushNeeded){
     clearTimeout(window.__syncTimer);
     window.__syncTimer=setTimeout(autoSync,800);
@@ -2212,10 +2223,11 @@ $("tasks").addEventListener("contextmenu",e=>{
     startX=e.clientX;startY=e.clientY;
     clearTimeout(timer);
     timer=setTimeout(()=>{
+      if(window.__draggingTask)return;
       window.__suppressTaskClick=Date.now();
       openCtxMenu(row.dataset.taskId,startX,startY);
       if(navigator.vibrate)navigator.vibrate(15);
-    },550);
+    },900);
   });
   const cancel=()=>clearTimeout(timer);
   $("tasks").addEventListener("pointermove",e=>{
@@ -2225,7 +2237,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="4.3";
+const APP_VERSION="4.4";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
