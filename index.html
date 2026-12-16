@@ -296,6 +296,8 @@ body.suggest-open #suggestBackdrop{opacity:1;pointer-events:auto}
 .suggest-add{flex:none;background:transparent;color:#6cb8f5;font-size:26px;line-height:1;padding:2px 6px;border-radius:4px}
 .suggest-add:hover{background:#333;color:#9ecbff}
 .suggest-empty{color:#c8c8c8;text-align:center;padding:38px 10px;font-size:15px}
+.suggest-more{display:block;margin:14px auto 4px;background:transparent;color:#6cb8f5;font-size:15px;font-weight:600;padding:8px 18px;border-radius:4px}
+.suggest-more:hover{background:#333;color:#9ecbff}
 @media(min-width:821px){
   #suggestBackdrop{display:none}
   #suggestPanel{top:0;right:0;width:360px;max-width:92vw;height:100vh;height:100dvh;
@@ -1457,8 +1459,10 @@ $("menuPush").onclick=()=>{$("menu").hidden=true;$("pushBtn").click()};
 /* Προτάσεις (λάμπα): ΔΕΝ είναι τα Σημαντικά. Είναι προτάσεις για να μπουν
    στη Μέρα μου: χθεσινές/ληγμένες, σημερινές και επόμενες, όπως το Microsoft To Do. */
 function suggestDateLabel(iso){
-  return new Date(iso+"T12:00:00").toLocaleDateString("el-GR",
-    {weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Athens"});
+  const d=new Date(iso+"T12:00:00");
+  const wd=d.toLocaleDateString("el-GR",{weekday:"long",timeZone:"Europe/Athens"});
+  const dm=d.toLocaleDateString("el-GR",{day:"numeric",month:"long",timeZone:"Europe/Athens"});
+  return wd+", "+dm;
 }
 function suggestDueLabel(x,t){
   if(!x.due)return "";
@@ -1467,29 +1471,19 @@ function suggestDueLabel(x,t){
   const cls=x.due<t?"overdue":x.due===t?"today-due":"";
   return `<span class="${cls}">▦ ${label}</span>`;
 }
-function suggestionGroups(){
+let suggestPastShown=7;
+function suggestionData(){
   const t=today();
-  const cutoff=new Date(t+"T12:00:00");cutoff.setDate(cutoff.getDate()-2);
-  const cutoffIso=cutoff.toLocaleDateString("en-CA");
   const cand=tasks.filter(x=>!x.done&&!x.deleted&&!x.archived&&!x.myDay&&x.due!==t);
-  const byDue=(a,b)=>String(a.due||"9999-12-31").localeCompare(String(b.due||"9999-12-31"))||a.order-b.order;
-  const recent=cand.filter(x=>x.due&&x.due<t&&x.due>=cutoffIso).sort(byDue);
-  const earlier=cand.filter(x=>x.due&&x.due<cutoffIso).sort(byDue);
-  const later=cand.filter(x=>!x.due||x.due>=t).sort((a,b)=>
+  const past=cand.filter(x=>x.due&&x.due<t)
+    .sort((a,b)=>b.due.localeCompare(a.due)||a.order-b.order);
+  const later=cand.filter(x=>!x.due||x.due>t).sort((a,b)=>
     String(a.due||"9999-12-31").localeCompare(String(b.due||"9999-12-31"))||
     (b.sos-a.sos)||a.order-b.order);
-  const mobile=window.matchMedia("(max-width:820px)").matches;
-  const groups=[];
-  if(recent.length)groups.push([`Από ${suggestDateLabel(cutoffIso)}`,recent]);
-  if(later.length)groups.push([mobile?"ΠΕΡΙΣΣΟΤΕΡΑ":"Αργότερα",later]);
-  if(earlier.length)groups.push(["Από νωρίτερα",earlier]);
-  return groups;
+  return {past,later};
 }
-function renderSuggestions(){
-  const t=today(),groups=suggestionGroups();
-  $("suggestBody").innerHTML=groups.length?groups.map(([label,rows])=>`
-    <h3 class="suggest-group">${esc(label)}</h3>
-    ${rows.map(x=>`<div class="suggest-row">
+function suggestRow(x,t){
+  return `<div class="suggest-row">
       <button class="suggest-circle" data-suggest-done="${x.id}" type="button"
         title="Ολοκλήρωση" aria-label="Ολοκλήρωση: ${esc(x.title)}"></button>
       <div class="suggest-main" data-suggest-open="${x.id}" title="Άνοιγμα εργασίας"><div class="suggest-title">${esc(x.title)}</div>
@@ -1498,8 +1492,32 @@ function renderSuggestions(){
         ${x.notes?'<span title="Σημείωση">▤</span>':""}</div></div>
       <button class="suggest-add" data-suggest-add="${x.id}" type="button"
         title="Προσθήκη στη Μέρα μου" aria-label="Προσθήκη στη Μέρα μου: ${esc(x.title)}">+</button>
-    </div>`).join("")}`).join("")
-    :'<div class="suggest-empty">Καμία πρόταση τώρα. Όλα είναι ήδη στη Μέρα σου. 💖</div>';
+    </div>`;
+}
+function renderSuggestions(){
+  const t=today(),{past,later}=suggestionData();
+  if(!past.length&&!later.length){
+    $("suggestBody").innerHTML='<div class="suggest-empty">Καμία πρόταση τώρα. Όλα είναι ήδη στη Μέρα σου. 💖</div>';
+    return;
+  }
+  let html="",lastDay="";
+  for(const x of past.slice(0,suggestPastShown)){
+    if(x.due!==lastDay){
+      lastDay=x.due;
+      const label=suggestDateLabel(x.due);
+      html+=`<h3 class="suggest-group">${esc(label.charAt(0).toUpperCase()+label.slice(1))}</h3>`;
+    }
+    html+=suggestRow(x,t);
+  }
+  if(past.length>suggestPastShown)
+    html+='<button class="suggest-more" id="suggestMore" type="button">Περισσότερα</button>';
+  if(later.length){
+    html+='<h3 class="suggest-group">Αργότερα</h3>';
+    html+=later.map(x=>suggestRow(x,t)).join("");
+  }
+  $("suggestBody").innerHTML=html;
+  const more=$("suggestMore");
+  if(more)more.onclick=()=>{suggestPastShown+=7;renderSuggestions();};
   document.querySelectorAll("[data-suggest-add]").forEach(el=>el.onclick=()=>{
     const x=tasks.find(task=>task.id===el.dataset.suggestAdd);if(!x)return;
     x.myDay=true;x.updatedAt=Date.now();save();render();
@@ -1514,6 +1532,7 @@ function renderSuggestions(){
   });
 }
 function openSuggestions(){
+  suggestPastShown=7;
   renderSuggestions();
   const panel=$("suggestPanel");
   panel.classList.remove("expanded");panel.style.height="";
@@ -1953,7 +1972,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.6";
+const APP_VERSION="3.7";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
