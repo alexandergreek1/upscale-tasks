@@ -729,10 +729,10 @@ const NativeNotifications=()=>window.Capacitor?.Plugins?.LocalNotifications||nul
 window.addEventListener("error",e=>{try{const st=document.getElementById("status");if(st)st.textContent="Κάτι πήγε στραβά: "+(e.message||"σφάλμα")}catch(_){}});
 let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles","Local / recurring / bills","Εργασίες"]');
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
-const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Ηλεκτρονικό ταχυδρομείο με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
+const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Emails με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Athens"});
 let view="myday",completedOpen=true, activeList="";
-/* Ηλεκτρονικό ταχυδρομείο με σημαία: μόνο κύρια/σημαντικά + σημαδεμένα.
+/* Emails με σημαία: μόνο κύρια/σημαντικά + σημαδεμένα.
    Κλικ = «το είδα» τοπικά. Διαγραφή εδώ = απόκρυψη τοπικά.
    Το email ΔΕΝ σβήνεται, ΔΕΝ πάει κάδο, ΔΕΝ αρχειοθετείται ποτέ. */
 let flaggedMail=JSON.parse(localStorage.getItem("alex-todo-flagged-mail")||"[]");
@@ -1157,7 +1157,7 @@ function render(){
   $("lists").innerHTML=LISTS.filter(name=>name!=="Εργασίες").map((name,i)=>`<button data-list="${esc(name)}" class="${activeList===name?"active":""}"><span><span class="list-ico" style="--c:${LIST_COLORS[i%LIST_COLORS.length]};background:${LIST_COLORS[i%LIST_COLORS.length]}">☰</span>${esc(name)}</span><span class="count">${open.filter(x=>x.list===name).length}</span></button>`).join("");
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;activeList="";document.body.classList.remove("home");render();if(view==="flagged")fetchFlaggedMail()});
   document.querySelectorAll("[data-list]").forEach(b=>b.onclick=()=>{activeList=b.dataset.list;view="all";document.body.classList.remove("home");render()});
-  const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο",flagged:"Ηλεκτρονικό ταχυδρομείο με σημαία",tasks:"Εργασίες"};
+  const LABELS={myday:"Η ημέρα μου",all:"Όλα",today:"Προγραμματισμένη",sos:"Σημαντικό",late:"Ληγμένες",done:"Ολοκληρωμένες",archive:"Αρχείο",flagged:"Emails με σημαία",tasks:"Εργασίες"};
   $("heading").textContent=activeList||LABELS[view];
   $("subheading").textContent=view==="myday"&&!activeList
     ? new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",timeZone:"Europe/Athens"})
@@ -1972,7 +1972,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="3.7";
+const APP_VERSION="3.8";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
