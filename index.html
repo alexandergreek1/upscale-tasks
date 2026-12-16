@@ -923,6 +923,13 @@ let localRev=0;
    στο παρασκήνιο. Αν το IndexedDB δεν υπάρχει, μένει το localStorage. */
 let idb=null,idbReady=false,idbInitPromise=null;
 let outboxIds=new Set();
+/* Delta sync (5.0): κάθε εκκρεμής αλλαγή έχει μοναδικό opId που
+   μένει ίδιο σε επανάληψη αποστολής, ώστε retry να μην διπλασιάζει. */
+let outboxOps=new Map();
+function newOpId(){
+  try{return crypto.randomUUID()}catch(e){}
+  return "op-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12);
+}
 let persistedFingerprints=new Map();
 let idbWriteChain=Promise.resolve();
 function taskFingerprint(x){try{return JSON.stringify(x)}catch(e){return ""}}
@@ -959,16 +966,17 @@ function persistLocalDb(markDirty=true){
   for(const id of [...persistedFingerprints.keys()]){
     if(!current.has(id)){removed.push(id);persistedFingerprints.delete(id)}
   }
-  if(markDirty)for(const x of changed)outboxIds.add(x.id);
+  if(markDirty)for(const x of changed){outboxIds.add(x.id);outboxOps.set(x.id,newOpId())}
+  if(markDirty&&changed.length&&typeof refreshPendingIndicator==="function")refreshPendingIndicator();
   if(!changed.length&&!removed.length)return idbWriteChain;
   const changedCopy=changed.map(x=>JSON.parse(JSON.stringify(x)));
-  const outboxCopy=markDirty?changed.map(x=>({id:x.id,updatedAt:x.updatedAt||0,queuedAt:Date.now()})):[];
+  const outboxCopy=markDirty?changed.map(x=>({id:x.id,opId:outboxOps.get(x.id),updatedAt:x.updatedAt||0,queuedAt:Date.now()})):[];
   idbWriteChain=idbWriteChain.then(()=>new Promise(resolve=>{
     try{
       const tx=idb.transaction(["tasks","outbox"],"readwrite");
       const ts=tx.objectStore("tasks"),os=tx.objectStore("outbox");
       for(const x of changedCopy)ts.put(x);
-      for(const id of removed){ts.delete(id);os.delete(id);outboxIds.delete(id)}
+      for(const id of removed){ts.delete(id);os.delete(id);outboxIds.delete(id);outboxOps.delete(id)}
       for(const o of outboxCopy)os.put(o);
       tx.oncomplete=()=>resolve();
       tx.onerror=()=>resolve();
@@ -982,7 +990,7 @@ function clearOutboxAfterSync(snapshot){
   const clear=[];
   for(const id of [...outboxIds]){
     const cur=(tasks||[]).find(x=>x.id===id);
-    if(cur&&snapFp.get(id)===taskFingerprint(cur)){outboxIds.delete(id);clear.push(id)}
+    if(cur&&snapFp.get(id)===taskFingerprint(cur)){outboxIds.delete(id);outboxOps.delete(id);clear.push(id)}
   }
   if(clear.length&&idbReady&&idb){
     idbWriteChain=idbWriteChain.then(()=>new Promise(resolve=>{
@@ -995,11 +1003,57 @@ function clearOutboxAfterSync(snapshot){
     }));
   }
 }
+/* Delta sync: μόνο οι εργασίες της ουράς ανεβαίνουν, ποτέ όλη η λίστα. */
+function selectDeltaChanges(allTasks,pendingIds){
+  return (allTasks||[]).filter(x=>x&&x.id&&pendingIds.has(x.id));
+}
+/* Ποιες εκκρεμότητες καθαρίζουν μετά από ack: μόνο όσες επιβεβαιώθηκαν
+   και δεν άλλαξαν ξανά όσο έτρεχε ο συγχρονισμός (νεότερη σφραγίδα
+   από αυτήν που στάλθηκε σημαίνει νέα αλλαγή, μένει στην ουρά). */
+function ackedIdsToClear(sentTasks,currentTasks,ackOpIds,opMap,remoteTasks){
+  const ack=new Set((ackOpIds||[]).map(String));
+  const curById=new Map((currentTasks||[]).filter(x=>x&&x.id).map(x=>[x.id,x]));
+  const remoteById=new Map((remoteTasks||[]).filter(x=>x&&x.id).map(x=>[x.id,x]));
+  const clear=[];
+  for(const sent of sentTasks||[]){
+    if(!sent||!sent.id)continue;
+    const op=opMap.get(sent.id);
+    if(!op||!ack.has(String(op)))continue;
+    const cur=curById.get(sent.id);
+    /* Νέα τοπική αλλαγή όσο έτρεχε ο συγχρονισμός: μένει στην ουρά.
+       Αν όμως η τρέχουσα εκδοχή είναι αυτή που γύρισε ο server
+       (κέρδισε σε σύγκρουση), καθαρίζει κανονικά. */
+    if(cur&&(cur.updatedAt||0)>(sent.updatedAt||0)){
+      const remote=remoteById.get(sent.id);
+      if(!remote||taskFingerprint(cur)!==taskFingerprint(remote))continue;
+    }
+    clear.push(sent.id);
+  }
+  return clear;
+}
+function clearAckedOutbox(sentTasks,ackOpIds,opMapAtSend,remoteTasks){
+  const clear=ackedIdsToClear(sentTasks,tasks,ackOpIds,opMapAtSend,remoteTasks);
+  for(const id of clear){outboxIds.delete(id);outboxOps.delete(id)}
+  if(clear.length&&idbReady&&idb){
+    idbWriteChain=idbWriteChain.then(()=>new Promise(resolve=>{
+      try{
+        const tx=idb.transaction("outbox","readwrite");
+        const os=tx.objectStore("outbox");
+        for(const id of clear)os.delete(id);
+        tx.oncomplete=()=>resolve();tx.onerror=()=>resolve();tx.onabort=()=>resolve();
+      }catch(e){resolve()}
+    }));
+  }
+  return clear;
+}
 async function initLocalDb(){
   try{
     idb=await idbOpen();
     const [dbTasks,dbOutbox]=await Promise.all([idbReadAll("tasks"),idbReadAll("outbox")]);
     outboxIds=new Set((dbOutbox||[]).map(o=>o.id).filter(Boolean));
+    outboxOps=new Map((dbOutbox||[]).filter(o=>o&&o.id).map(o=>[o.id,o.opId||newOpId()]));
+    /* Μόνιμη αποθήκευση: η τοπική βάση να μην καθαρίζεται από το σύστημα. */
+    try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
     persistedFingerprints=new Map((dbTasks||[]).filter(x=>x&&x.id).map(x=>[x.id,taskFingerprint(x)]));
     idbReady=true;
     if(dbTasks&&dbTasks.length){
@@ -1986,6 +2040,13 @@ async function persistSyncFile(url,key){
     data:JSON.stringify({app:"upscale-tasks",url,key},null,2)});return true}catch(_){return false}
 }
 function saveSyncCreds(url,key){
+  /* Αλλαγή σύνδεσης = άλλη βάση: ο delta cursor δεν ισχύει, επόμενος
+     συγχρονισμός πλήρης για ασφάλεια. */
+  if(localStorage.getItem("alex-todo-sync-url")!==url||localStorage.getItem("alex-todo-sync-key")!==key){
+    localStorage.removeItem("upscale-sync-cursor");
+    localStorage.removeItem("upscale-last-full-sync");
+    localStorage.removeItem("upscale-delta-unsupported-at");
+  }
   localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
   persistSyncFile(url,key);
 }
@@ -2036,14 +2097,9 @@ $("saveSync").onclick=async()=>{
   saveSyncCreds(url,key);
   if(!url){$("status").textContent="Χωρίς σύνδεση ακόμα. Οι δουλειές μένουν εδώ.";$("syncDialog").close();return}
   $("status").textContent="Συγχρονίζω…";
-  const revAtStart=localRev;
-  try{
-    const response=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks})});
-    const data=await response.json();
-    if(!data.ok)throw new Error(data.error||"sync failed");
-    if(Array.isArray(data.tasks))applySyncResponse(data.tasks,revAtStart);
-    $("status").textContent="Έγινε συγχρονισμός. 💖";
-  }catch(error){$("status").textContent="Δεν έγινε ο συγχρονισμός. Οι δουλειές σου είναι ασφαλείς εδώ."}
+  /* Χειροκίνητη αποθήκευση σύνδεσης: πλήρης συγχρονισμός για σιγουριά. */
+  const ok=await autoSync(true);
+  $("status").textContent=ok?"Έγινε συγχρονισμός. 💖":"Δεν έγινε ο συγχρονισμός. Οι δουλειές σου είναι ασφαλείς εδώ.";
   $("syncDialog").close();
 };
 $("sortMode").onchange=render;
@@ -2526,9 +2582,12 @@ function needsPush(local,remote){
     return (lt.updatedAt||0)===(rt.updatedAt||0)&&lt.deleted&&!rt.deleted;
   });
 }
-function applySyncResponse(remoteTasks,revAtStart){
+function applySyncResponse(remoteTasks,revAtStart,isDelta=false){
   const changedDuringSync=localRev!==revAtStart;
-  const pushNeeded=changedDuringSync||needsPush(tasks,remoteTasks);
+  /* Σε delta η απάντηση έχει μόνο αλλαγές, όχι όλη τη βάση: το
+     needsPush απέναντί της θα έλεγε πάντα «στείλε ξανά». Μόνο
+     αλλαγή που έγινε όσο έτρεχε ο συγχρονισμός ξαναστέλνεται. */
+  const pushNeeded=changedDuringSync||(!isDelta&&needsPush(tasks,remoteTasks));
   tasks=mergeTasks(tasks,remoteTasks);normalizeAll();cleanupMyDay();
   ensureListsFromTasks();
   localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
@@ -2541,54 +2600,114 @@ function applySyncResponse(remoteTasks,revAtStart){
   }
 }
 let syncInFlight=false,syncQueued=false;
+let syncStatusBase="";
 function setSyncStatus(state,text){
+  syncStatusBase=text;
   const el=$("syncStatus");if(!el)return;
   el.className=state||"";
   const t=$("syncStatusText");if(t)t.textContent=text+(outboxIds.size?" · "+outboxIds.size+" σε αναμονή":"");
 }
-async function autoSync(){
+function refreshPendingIndicator(){
+  if(!syncStatusBase)return;
+  const t=$("syncStatusText");
+  if(t)t.textContent=syncStatusBase+(outboxIds.size?" · "+outboxIds.size+" σε αναμονή":"");
+}
+/* Delta sync (5.0): κανονικά ανεβαίνουν μόνο οι αλλαγμένες εργασίες
+   της ουράς και κατεβαίνουν μόνο όσες άλλαξαν από τον cursor.
+   Πλήρης συγχρονισμός μόνο πρώτη φορά, μία φορά την ημέρα, σε
+   χειροκίνητη αποθήκευση σύνδεσης ή αν το backend δεν υποστηρίζει
+   ακόμα delta (παλιό deployment): τότε τίποτα δεν σπάει, δουλεύει
+   όπως πριν μέχρι το redeploy, και ξαναδοκιμάζει delta μετά από ώρα. */
+function syncCursor(){return Number(localStorage.getItem("upscale-sync-cursor")||0)}
+function setSyncCursor(v){
+  const next=Math.max(syncCursor(),Number(v||0));
+  if(next)localStorage.setItem("upscale-sync-cursor",String(next));
+  return next;
+}
+function deltaUnsupportedRecently(){
+  const at=Number(localStorage.getItem("upscale-delta-unsupported-at")||0);
+  return at&&Date.now()-at<3600000;
+}
+async function postSync(url,payload){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)});
+  return r.json();
+}
+async function autoSync(forceFull=false){
   if(idbInitPromise){try{await idbInitPromise}catch(e){}}
   const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
-  if(!url){setSyncStatus("err","Δεν έχει ρυθμιστεί συγχρονισμός");return}
-  if(!navigator.onLine){setSyncStatus("err","Χωρίς σύνδεση, θα συγχρονιστεί μόνος του");return}
-  if(syncInFlight){syncQueued=true;return}
+  if(!url){setSyncStatus("err","Δεν έχει ρυθμιστεί συγχρονισμός");return false}
+  if(!navigator.onLine){setSyncStatus("err","Χωρίς σύνδεση, θα συγχρονιστεί μόνος του");return false}
+  if(syncInFlight){syncQueued=true;return false}
   syncInFlight=true;
   setSyncStatus("busy","Συγχρονισμός…");
   const revAtStart=localRev;
-  const snapshot=tasks;
+  const fcmToken=localStorage.getItem("upscale-fcm-token")||"";
+  const lastFull=Number(localStorage.getItem("upscale-last-full-sync")||0);
+  const useFull=forceFull===true||!syncCursor()||!lastFull||Date.now()-lastFull>86400000||deltaUnsupportedRecently();
+  let ok=false;
   try{
-    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks:snapshot,actor:"app",fcmToken:localStorage.getItem("upscale-fcm-token")||""})});
-    const data=await r.json();
-    if(data.ok&&Array.isArray(data.tasks)){
-      applySyncResponse(data.tasks,revAtStart);
+    if(useFull){
+      const snapshot=tasks;
+      const data=await postSync(url,{key,tasks:snapshot,actor:"app",fcmToken});
+      if(!data.ok||!Array.isArray(data.tasks))throw new Error(data.error||"sync failed");
+      applySyncResponse(data.tasks,revAtStart,false);
       clearOutboxAfterSync(snapshot);
-      const now=new Date(),hh=String(now.getHours()).padStart(2,"0"),mm=String(now.getMinutes()).padStart(2,"0");
-      setSyncStatus("ok","Συγχρονίστηκε "+hh+":"+mm);
-      $("status").textContent="Συγχρονισμένο. 💖";
+      setSyncCursor(Math.max(0,...data.tasks.map(t=>t.updatedAt||0)));
+      localStorage.setItem("upscale-last-full-sync",String(Date.now()));
+      ok=true;
     }else{
-      setSyncStatus("err","Ο συγχρονισμός απέτυχε, θα ξαναδοκιμάσει μόνος του");
-      clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,5000);
+      const changes=selectDeltaChanges(tasks,outboxIds);
+      const opMapAtSend=new Map(changes.map(x=>[x.id,outboxOps.get(x.id)||newOpId()]));
+      for(const [id,op] of opMapAtSend)outboxOps.set(id,op);
+      const data=await postSync(url,{key,action:"deltaSync",changes,since:syncCursor(),
+        opIds:[...opMapAtSend.values()],actor:"app",fcmToken});
+      if(data.ok&&data.delta&&Array.isArray(data.tasks)){
+        applySyncResponse(data.tasks,revAtStart,true);
+        clearAckedOutbox(changes,data.ackOpIds,opMapAtSend,data.tasks);
+        setSyncCursor(data.serverTime);
+        localStorage.removeItem("upscale-delta-unsupported-at");
+        ok=true;
+      }else if(data.ok&&Array.isArray(data.tasks)){
+        /* Παλιό backend: αγνόησε το delta και γύρισε όλη τη βάση.
+           Οι αλλαγές μας ΔΕΝ ανέβηκαν, άρα αμέσως πλήρης αποστολή. */
+        localStorage.setItem("upscale-delta-unsupported-at",String(Date.now()));
+        applySyncResponse(data.tasks,revAtStart,false);
+        const snapshot=tasks;
+        const full=await postSync(url,{key,tasks:snapshot,actor:"app",fcmToken});
+        if(!full.ok||!Array.isArray(full.tasks))throw new Error(full.error||"sync failed");
+        applySyncResponse(full.tasks,localRev,false);
+        clearOutboxAfterSync(snapshot);
+        setSyncCursor(Math.max(0,...full.tasks.map(t=>t.updatedAt||0)));
+        localStorage.setItem("upscale-last-full-sync",String(Date.now()));
+        ok=true;
+      }else{
+        throw new Error(data.error||"sync failed");
+      }
     }
+    const now=new Date(),hh=String(now.getHours()).padStart(2,"0"),mm=String(now.getMinutes()).padStart(2,"0");
+    setSyncStatus("ok","Συγχρονίστηκε "+hh+":"+mm);
+    $("status").textContent="Συγχρονισμένο. 💖";
   }catch(e){
     setSyncStatus("err","Χωρίς σύνδεση τώρα, θα συγχρονιστεί μόνος του");
     $("status").textContent="Χωρίς σύνδεση τώρα. Οι αλλαγές μένουν εδώ και θα συγχρονιστούν μόνες τους.";
-    clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,5000);
+    clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(()=>autoSync(),5000);
   }
   finally{
     syncInFlight=false;
-    if(syncQueued){syncQueued=false;clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,800)}
+    if(syncQueued){syncQueued=false;clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(()=>autoSync(),800)}
   }
+  return ok;
 }
-window.addEventListener("online",autoSync);
-window.addEventListener("focus",autoSync);
-window.addEventListener("pageshow",autoSync);
+window.addEventListener("online",()=>autoSync());
+window.addEventListener("focus",()=>autoSync());
+window.addEventListener("pageshow",()=>autoSync());
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")autoSync()});
 setInterval(()=>{if(document.visibilityState==="visible")autoSync()},30000);
 try{
   const CapApp=window.Capacitor?.Plugins?.App;
   if(CapApp&&CapApp.addListener){
     CapApp.addListener("appStateChange",state=>{if(state&&state.isActive)autoSync()});
-    CapApp.addListener("resume",autoSync);
+    CapApp.addListener("resume",()=>autoSync());
   }
 }catch(e){}
 // Σύνδεση με έναν σύνδεσμο: #sync=ΔΙΕΥΘΥΝΣΗ|ΚΛΕΙΔΙ αποθηκεύεται και καθαρίζεται από τη διεύθυνση.
@@ -2788,7 +2907,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="4.9";
+const APP_VERSION="5.0";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
