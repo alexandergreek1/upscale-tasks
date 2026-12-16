@@ -670,6 +670,25 @@ body.search-open #searchView{display:flex}
   color:#e8e8e8;font:inherit;font-size:13px;cursor:pointer;padding:0}
 .rc-day.on{background:#2b88d8;border-color:#2b88d8;color:#fff;font-weight:700}
 .rc-label{color:#c8c8c8;font-size:13.5px}
+
+/* 4.8: αρχική κινητού όπως Microsoft — προφίλ αμέσως κάτω από status bar */
+@media(max-width:820px){
+  body.home{padding-top:0}
+  body.home aside{padding:calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 90px)}
+  body.home .profile{gap:10px;margin:0 6px 10px;min-height:40px}
+  body.home .avatar{width:40px;height:40px;font-size:15px;background:#2b88d8}
+  body.home .pname{font-size:17px;line-height:1.2;font-weight:700}
+  body.home .pmail{display:block;color:var(--muted);font-size:13px;line-height:1.25}
+  body.home .pemail{display:none}
+  body.home #searchBtn{padding:7px 6px}
+  body.home #searchBtn svg{width:26px;height:26px}
+  body.home .nav{gap:0}
+  body.home .nav button{min-height:54px;padding:0 10px;font-size:17px;line-height:1.25;border-radius:6px}
+  body.home .nav .ico{display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;margin-right:12px;font-size:22px;line-height:1;vertical-align:-5px}
+  body.home .list-ico{width:22px;height:22px;margin-right:12px;font-size:18px;line-height:1;vertical-align:-5px;background:transparent!important;color:var(--c,#2563eb);border-radius:0}
+  body.home .nav .count{margin-left:auto;padding:0 2px 0 12px;font-size:15px;text-align:right}
+  body.home .sep{height:1px;margin:6px 4px;background:#e3e3e3;border:0}
+}
 </style>
 </head>
 <body>
@@ -683,7 +702,7 @@ body.search-open #searchView{display:flex}
   <aside id="home">
     <div class="profile"><div class="avatar">ΑΣ</div>
       <div><div class="pname">Αλέξανδρος Σουρτζής</div>
-      <div class="pmail">UpScale Tasks</div><div class="pemail">docmasters22@gmail.com</div></div>
+      <div class="pmail">docmasters22@gmail.com</div><div class="pemail">docmasters22@gmail.com</div></div>
       <button id="searchBtn" type="button" aria-label="Αναζήτηση" title="Αναζήτηση"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5.5 5.5"/></svg></button></div>
     <nav class="nav" id="views"></nav>
     <hr class="sep"><nav class="nav" id="lists"></nav>
@@ -2571,7 +2590,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="4.7";
+const APP_VERSION="4.8";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
