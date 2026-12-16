@@ -660,10 +660,12 @@ function queueNativeNotifications(){
 }
 const dingAudio=new Audio("ding.mp3");dingAudio.preload="auto";
 function playDing(){try{dingAudio.currentTime=0;dingAudio.play().catch(()=>{})}catch(e){}}
-function save(announce=true){
+let localRev=0;
+function save(announce=true,scheduleSync=true){
+  localRev++;
   localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
   queueNativeNotifications();
-  if(localStorage.getItem("alex-todo-sync-url")){
+  if(scheduleSync&&localStorage.getItem("alex-todo-sync-url")){
     clearTimeout(window.__syncTimer);
     window.__syncTimer=setTimeout(autoSync,1500);
   }
@@ -1018,11 +1020,12 @@ $("saveSync").onclick=async()=>{
   localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
   if(!url){$("status").textContent="Χωρίς σύνδεση ακόμα. Οι δουλειές μένουν εδώ.";$("syncDialog").close();return}
   $("status").textContent="Συγχρονίζω…";
+  const revAtStart=localRev;
   try{
     const response=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks})});
     const data=await response.json();
     if(!data.ok)throw new Error(data.error||"sync failed");
-    if(Array.isArray(data.tasks)){tasks=data.tasks;save(false);render()}
+    if(Array.isArray(data.tasks))applySyncResponse(data.tasks,revAtStart);
     $("status").textContent="Έγινε συγχρονισμός. 💖";
   }catch(error){$("status").textContent="Δεν έγινε ο συγχρονισμός. Οι δουλειές σου είναι ασφαλείς εδώ."}
   $("syncDialog").close();
@@ -1195,14 +1198,69 @@ $("calendarBtn").onclick=()=>{
   a.download="upscale-tasks.ics";a.click();URL.revokeObjectURL(a.href);
   $("status").textContent="Το αρχείο ημερολογίου κατέβηκε. Άνοιξέ το για να μπουν οι υπενθυμίσεις στο Google Calendar.";
 };
+
+/* Συγχώνευση ανά εργασία: ποτέ τυφλή αντικατάσταση από την απάντηση
+   του διακομιστή. Νεότερη σφραγίδα κερδίζει· σε ίση σφραγίδα η
+   διαγραφή (tombstone) κερδίζει πάντα, ώστε διαγραμμένη εργασία να
+   μην ανασταίνεται από παλιό αντίγραφο άλλης συσκευής ή από απάντηση
+   συγχρονισμού που ξεκίνησε πριν τη διαγραφή. */
+function mergeTasks(local,remote){
+  const remoteById=new Map((remote||[]).map(t=>[t.id,t]));
+  const seen=new Set();const out=[];
+  for(const lt of local||[]){
+    seen.add(lt.id);
+    const rt=remoteById.get(lt.id);
+    if(!rt){out.push(lt);continue}
+    const lu=lt.updatedAt||0,ru=rt.updatedAt||0;
+    if(ru>lu)out.push(rt);
+    else if(lu>ru)out.push(lt);
+    else if(lt.deleted&&!rt.deleted)out.push(lt);
+    else if(rt.deleted&&!lt.deleted)out.push(rt);
+    else out.push(lt);
+  }
+  for(const rt of remote||[])if(!seen.has(rt.id))out.push(rt);
+  return out;
+}
+/* Χρειάζεται ξανά αποστολή αν κάποια τοπική εκδοχή είναι νεότερη από
+   αυτήν του διακομιστή (π.χ. διαγραφή που έγινε όσο έτρεχε ο
+   συγχρονισμός) ή υπάρχει μόνο τοπικά. */
+function needsPush(local,remote){
+  const remoteById=new Map((remote||[]).map(t=>[t.id,t]));
+  return (local||[]).some(lt=>{
+    const rt=remoteById.get(lt.id);
+    if(!rt)return true;
+    if((lt.updatedAt||0)>(rt.updatedAt||0))return true;
+    return (lt.updatedAt||0)===(rt.updatedAt||0)&&lt.deleted&&!rt.deleted;
+  });
+}
+function applySyncResponse(remoteTasks,revAtStart){
+  const changedDuringSync=localRev!==revAtStart;
+  const pushNeeded=changedDuringSync||needsPush(tasks,remoteTasks);
+  tasks=mergeTasks(tasks,remoteTasks);
+  save(false,false);
+  render();
+  if(pushNeeded){
+    clearTimeout(window.__syncTimer);
+    window.__syncTimer=setTimeout(autoSync,800);
+  }
+}
+let syncInFlight=false,syncQueued=false;
 async function autoSync(){
   const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
   if(!url||!navigator.onLine)return;
+  if(syncInFlight){syncQueued=true;return}
+  syncInFlight=true;
+  const revAtStart=localRev;
+  const snapshot=tasks;
   try{
-    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks,actor:"app",fcmToken:localStorage.getItem("upscale-fcm-token")||""})});
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key,tasks:snapshot,actor:"app",fcmToken:localStorage.getItem("upscale-fcm-token")||""})});
     const data=await r.json();
-    if(data.ok&&Array.isArray(data.tasks)){tasks=data.tasks;save(false);render();$("status").textContent="Συγχρονισμένο. 💖"}
+    if(data.ok&&Array.isArray(data.tasks)){applySyncResponse(data.tasks,revAtStart);$("status").textContent="Συγχρονισμένο. 💖"}
   }catch(e){$("status").textContent="Χωρίς σύνδεση τώρα. Οι αλλαγές μένουν εδώ και θα συγχρονιστούν μόνες τους."}
+  finally{
+    syncInFlight=false;
+    if(syncQueued){syncQueued=false;clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(autoSync,800)}
+  }
 }
 window.addEventListener("online",autoSync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")autoSync()});
@@ -1281,7 +1339,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="2.1";
+const APP_VERSION="2.2";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
