@@ -152,8 +152,12 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
   aside{padding-top:calc(env(safe-area-inset-top) + 28px)}
   .panel{padding-top:calc(env(safe-area-inset-top) + 28px)}
   header{padding-top:calc(env(safe-area-inset-top) + 14px)}
-  #fab{bottom:calc(env(safe-area-inset-bottom) + 28px)}
-  #suggest{bottom:calc(env(safe-area-inset-bottom) + 36px)}
+  #fab{right:20px;width:64px;height:64px;font-size:38px;background:#3f7a8c;
+    bottom:calc(env(safe-area-inset-bottom) + 24px);box-shadow:0 4px 14px #0005}
+  #suggest{right:98px;height:48px;padding:0 22px;font-size:16px;font-weight:600;
+    display:inline-flex;align-items:center;gap:8px;background:#3f7a8c;
+    bottom:calc(env(safe-area-inset-bottom) + 32px);box-shadow:0 4px 14px #0005}
+  #suggest svg{width:20px;height:20px;flex:none}
   aside{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
   .panel{padding-bottom:calc(env(safe-area-inset-bottom) + 130px)}
 }
@@ -560,7 +564,7 @@ button.detail-row:hover{background:#363636}
       <input id="desktopTitle" placeholder="Προσθήκη εργασίας" aria-label="Προσθήκη εργασίας"></form>
   </section>
 </main>
-<button id="suggest" type="button" title="Προτάσεις">💡 Προτάσεις</button>
+<button id="suggest" type="button" title="Προτάσεις"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>Προτάσεις</button>
 <button id="fab" type="button" aria-label="Νέα δουλειά">+</button>
 
 
@@ -612,6 +616,14 @@ button.detail-row:hover{background:#363636}
 <div id="ctxMenu" hidden role="menu" aria-label="Ενέργειες εργασίας"></div>
 
 <script>
+/* Πρώιμες δηλώσεις: το save() καλείται στην πρώτη εκκίνηση (φρέσκια
+   εγκατάσταση, χωρίς αποθηκευμένες εργασίες) πριν φτάσει η εκτέλεση
+   στις δηλώσεις παρακάτω. Χωρίς αυτές, TDZ ReferenceError σκότωνε
+   όλο το script: toolbar ορατή, κανένα κουμπί δεν δούλευε. */
+let localRev=0;
+let nativeNotifTimer=null;
+const NativeNotifications=()=>window.Capacitor?.Plugins?.LocalNotifications||null;
+window.addEventListener("error",e=>{try{const st=document.getElementById("status");if(st)st.textContent="Κάτι πήγε στραβά: "+(e.message||"σφάλμα")}catch(_){}});
 let LISTS=JSON.parse(localStorage.getItem("alex-todo-lists")||'["All my battles","Local / recurring / bills","Εργασίες"]');
 const CATEGORIES=["Πληρωμές","Λογαριασμοί","Γένεσις","Λαμπρίνα","Άρης","Χορός","Υγεία","Αμάξι","Σπίτι","Δουλειές","Ταξίδι","Αγορές","Επαναλαμβανόμενη","Άλλο"];
 const VIEWS=[["myday","Η ημέρα μου"],["sos","Σημαντικό"],["today","Προγραμματισμένη"],["all","Όλα"],["done","Ολοκληρωμένες"],["flagged","Ηλεκτρονικό ταχυδρομείο με σημαία"],["tasks","Εργασίες"],["late","Ληγμένες"],["archive","Αρχείο"]];
@@ -651,6 +663,9 @@ if(!tasks){
 }
 tasks.forEach((x,i)=>{x.order=x.order??i;x.steps=x.steps||[];x.notes=x.notes||"";x.repeat=x.repeat||"";x.reminder=x.reminder||"";x.myDay=!!x.myDay;x.archived=!!x.archived;x.deleted=!!x.deleted;x.updatedAt=x.updatedAt||0;x.reminderVersion=x.reminderVersion||1;x.timezone=x.timezone||"Europe/Athens"});
 const $=id=>document.getElementById(id);
+/* Η toolbar ζει μόνο μέσα στο μενού ⋯, από την αρχή. */
+$("menu").appendChild($("toolbar"));
+$("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync" type="button">Συγχρονισμός</button><button class="ghost" id="menuPush" type="button">Ειδοποιήσεις</button>');
 $("todayLine").textContent=new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Europe/Athens"});
 function fillLists(){const h=LISTS.map(x=>`<option>${esc(x)}</option>`).join("");$("list").innerHTML=h}
 /* Λίστες που έρχονται από συγχρονισμό (π.χ. νέα λίστα «Υγεία» που
@@ -680,8 +695,6 @@ $("category").innerHTML=CATEGORIES.map(x=>`<option>${x}</option>`).join("");
 
 /* Γέφυρα Android (Capacitor): τοπικές ειδοποιήσεις με ξυπνητήρι στη συσκευή.
    Σε απλό browser δεν κάνει τίποτα. */
-const NativeNotifications=()=>window.Capacitor?.Plugins?.LocalNotifications||null;
-let nativeNotifTimer=null;
 function notificationId(task){
   let h=0;const str=task.id+":"+task.reminder+":"+(task.reminderVersion||1);
   for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;
@@ -762,7 +775,6 @@ function queueNativeNotifications(){
 }
 const dingAudio=new Audio("ding.mp3");dingAudio.preload="auto";
 function playDing(){try{dingAudio.currentTime=0;dingAudio.play().catch(()=>{})}catch(e){}}
-let localRev=0;
 function save(announce=true,scheduleSync=true){
   localRev++;
   localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
@@ -1137,8 +1149,6 @@ $("fab").onclick=()=>{const f=$("addForm");f.classList.toggle("open");
 $("backBtn").onclick=()=>document.body.classList.add("home");
 $("menuBtn").onclick=()=>{const m=$("menu");m.hidden=!m.hidden};
 document.addEventListener("click",e=>{if(!$("menu").hidden&&!e.target.closest("#menu,#menuBtn"))$("menu").hidden=true});
-$("menu").appendChild($("toolbar"));
-$("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync" type="button">Συγχρονισμός</button><button class="ghost" id="menuPush" type="button">Ειδοποιήσεις</button>');
 $("homeSync").onclick=()=>$("syncBtn").click();
 $("menuSync").onclick=()=>{$("menu").hidden=true;$("syncBtn").click()};
 $("menuPush").onclick=()=>{$("menu").hidden=true;$("pushBtn").click()};
@@ -1641,7 +1651,7 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",cancel);
 })();
 
-const APP_VERSION="2.6";
+const APP_VERSION="2.9";
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json",{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
    if(v.version&&v.version!==APP_VERSION){
