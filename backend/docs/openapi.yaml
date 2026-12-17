@@ -1,0 +1,17 @@
+openapi: 3.1.0
+info: {title: UpScale Tasks Agent API, version: 6.0.0}
+servers: [{url: https://tasks.upscalegroup.eu}]
+security: [{bearerAuth: []}]
+components:
+  securitySchemes: {bearerAuth: {type: http, scheme: bearer}}
+  schemas:
+    Op: {type: object, required: [opId, entity, entityId, baseRev, kind], properties: {opId: {type: string}, entity: {enum: [task, list]}, entityId: {type: string}, baseRev: {type: integer}, kind: {enum: [create, update, complete, delete, restore]}, fields: {type: object}}}
+paths:
+  /api/upscale/sync:
+    post: {summary: Push delta ops + pull changes, requestBody: {content: {application/json: {schema: {type: object, properties: {epoch: {type: integer}, cursor: {type: integer}, ops: {type: array, items: {$ref: '#/components/schemas/Op'}}}}}}}, responses: {'200': {description: acked/rejected/changes/cursor}, '401': {description: unauthorized}}}
+  /api/upscale/changes:
+    get: {summary: Pull changes after cursor, parameters: [{name: epoch, in: query, schema: {type: integer}}, {name: since, in: query, schema: {type: integer}}], responses: {'200': {description: changes+cursor}}}
+  /api/upscale/snapshot:
+    get: {summary: Full snapshot, init/recovery only, responses: {'200': {description: snapshot}}}
+  /api/upscale/tasks:
+    get: {summary: Agent read/search tasks, parameters: [{name: q, in: query, schema: {type: string}}, {name: list_id, in: query, schema: {type: string}}], responses: {'200': {description: tasks}}}
