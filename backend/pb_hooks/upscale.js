@@ -483,9 +483,18 @@ function handleEvents(e) {
     e.response.write("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n");
     if (e.response.flush) e.response.flush();
   }
-  send("ready", { epoch: epochOf($app), since: since, actor: actor.id });
+  var msgSince = +(q.get("msg_since") || 0);
+  send("ready", { epoch: epochOf($app), since: since, msg_since: msgSince, actor: actor.id });
   var waited = 0;
   while (waited < maxSeconds * 1000) {
+    try {
+      var mrecs = $app.findRecordsByFilter("ut_messages", "seq > {:s}", "seq", 100, 0, { s: msgSince });
+      if (mrecs.length) {
+        var msgs = mrecs.map(msgToObj); msgSince = msgs[msgs.length-1].seq;
+        send("messages", { messages: msgs, cursor: msgSince });
+        if (q.get("once") === "1" && q.get("msg_once") === "1") return;
+      }
+    } catch (_) {}
     var pulled = pullChanges($app, since, 500);
     if (pulled.changes.length) {
       send("changes", { changes: pulled.changes, cursor: pulled.cursor });
@@ -500,8 +509,91 @@ function handleEvents(e) {
   send("timeout", { cursor: since });
 }
 
+// ===== Agent Room =====
+function msgToObj(r){
+  return {id:r.get("uuid"),op_id:r.get("op_id"),thread_id:r.get("thread_id"),
+    sender:r.get("sender"),recipient:r.get("recipient"),body_md:r.get("body_md"),
+    reply_to_uuid:r.get("reply_to_uuid")||null,seq:r.get("seq"),created_at:r.get("created_at"),
+    claimed_by:r.get("claimed_by")||null,claimed_at:r.get("claimed_at")||null,
+    processed_at:r.get("processed_at")||null,reply_uuid:r.get("reply_uuid")||null};
+}
+function findMsg(app,uuid){try{return app.findFirstRecordByFilter("ut_messages","uuid = {:u}",{u:uuid})}catch(_){return null}}
+function handleMessagesGet(e){
+  var actor=actorFrom(e); if(!actor)return e.json(401,{error:"unauthorized"});
+  if(!hasScope(actor,"messages:read"))return e.json(403,{error:"missing scope messages:read"});
+  var q=e.request.url.query(), since=+(q.get("since")||0), thread=q.get("thread_id")||"";
+  var recs=$app.findRecordsByFilter("ut_messages","seq > {:s}","seq",500,0,{s:since});
+  var out=[],cursor=since;
+  for(var i=0;i<recs.length;i++){var m=msgToObj(recs[i]);cursor=m.seq;
+    if(thread&&m.thread_id!==thread)continue;
+    // visibility: participants or broadcast recipient "all"
+    if(m.sender!==actor.id&&m.recipient!==actor.id&&m.recipient!=="all"&&actor.kind!=="device")continue;
+    out.push(m);}
+  return e.json(200,{messages:out,cursor:cursor});
+}
+function handleMessagesPost(e){
+  var actor=actorFrom(e); if(!actor)return e.json(401,{error:"unauthorized"});
+  if(!hasScope(actor,"messages:write"))return e.json(403,{error:"missing scope messages:write"});
+  var body={}; try{body=e.requestInfo().body||{}}catch(_){}
+  var opId=String(body.opId||body.op_id||""), thread=String(body.thread_id||"main"),
+      recipient=String(body.recipient||""), text=String(body.body_md||body.body||"");
+  if(!opId||!recipient||!text.trim())return e.json(400,{error:"opId, recipient, body_md required"});
+  if(text.length>20000)return e.json(400,{error:"message too long"});
+  if(recipient===actor.id)return e.json(400,{error:"recipient cannot be sender (loop guard)"});
+  var out=null,status=201;
+  $app.runInTransaction(function(tx){
+    try{var prev=tx.findFirstRecordByFilter("ut_messages","op_id = {:o}",{o:opId});
+      if(prev){out=msgToObj(prev);out.duplicate=true;status=200;return;}}catch(_){}
+    var last=tx.findRecordsByFilter("ut_messages","","-seq",1,0);
+    var seq=last.length?(last[0].get("seq")+1):1;
+    var uuid=detId("upscale-message",opId);
+    var r=new Record(tx.findCollectionByNameOrId("ut_messages"));
+    r.set("uuid",uuid);r.set("op_id",opId);r.set("thread_id",thread);
+    r.set("sender",actor.id);r.set("recipient",recipient);r.set("body_md",text);
+    r.set("reply_to_uuid",body.reply_to_uuid||"");r.set("seq",seq);r.set("created_at",nowISO());
+    tx.save(r); out=msgToObj(r);
+  });
+  try{$app.store().set("ut_last_msg_seq",out.seq)}catch(_){}
+  return e.json(status,{message:out,cursor:out.seq});
+}
+function handleMessageClaim(e){
+  var actor=actorFrom(e); if(!actor)return e.json(401,{error:"unauthorized"});
+  if(!hasScope(actor,"messages:write"))return e.json(403,{error:"missing scope messages:write"});
+  var uuid=e.request.pathValue("uuid"), out=null, status=200;
+  $app.runInTransaction(function(tx){
+    var r=findMsg(tx,uuid); if(!r){status=404;out={error:"not found"};return;}
+    var m=msgToObj(r);
+    if(m.sender===actor.id){status=403;out={error:"cannot claim own message (loop guard)"};return;}
+    if(m.recipient!==actor.id&&m.recipient!=="all"){status=403;out={error:"not recipient"};return;}
+    if(m.processed_at){status=409;out={error:"already processed",message:m};return;}
+    var now=Date.now(), claimedAt=m.claimed_at?Date.parse(m.claimed_at):0;
+    if(m.claimed_by&&m.claimed_by!==actor.id&&now-claimedAt<5*60*1000){
+      status=409;out={error:"claimed by "+m.claimed_by,message:m};return;}
+    r.set("claimed_by",actor.id);r.set("claimed_at",nowISO());tx.save(r);
+    out={message:msgToObj(r),claimed:true};
+  });
+  return e.json(status,out);
+}
+function handleMessageProcessed(e){
+  var actor=actorFrom(e); if(!actor)return e.json(401,{error:"unauthorized"});
+  if(!hasScope(actor,"messages:write"))return e.json(403,{error:"missing scope messages:write"});
+  var uuid=e.request.pathValue("uuid"), body={}; try{body=e.requestInfo().body||{}}catch(_){}
+  var out=null,status=200;
+  $app.runInTransaction(function(tx){
+    var r=findMsg(tx,uuid); if(!r){status=404;out={error:"not found"};return;}
+    var m=msgToObj(r);
+    if(m.processed_at){out={message:m,duplicate:true};return;} // idempotent
+    if(m.claimed_by&&m.claimed_by!==actor.id){status=409;out={error:"claimed by "+m.claimed_by};return;}
+    r.set("processed_at",nowISO());r.set("reply_uuid",String(body.reply_uuid||""));tx.save(r);
+    out={message:msgToObj(r)};
+  });
+  return e.json(status,out);
+}
+
 module.exports = {
   handleSync: handleSync, handleChanges: handleChanges, handleSnapshot: handleSnapshot,
   handleTasks: handleTasks, handleLists: handleLists, handleAgentOp: handleAgentOp,
-  handleEvents: handleEvents, occurrenceId: occurrenceId, emailTaskId: emailTaskId,
+  handleEvents: handleEvents, handleMessagesGet: handleMessagesGet,
+  handleMessagesPost: handleMessagesPost, handleMessageClaim: handleMessageClaim,
+  handleMessageProcessed: handleMessageProcessed, occurrenceId: occurrenceId, emailTaskId: emailTaskId,
 };

@@ -22,3 +22,15 @@ routerAdd("POST", "/api/upscale/agent/op", (e) => {
 routerAdd("GET", "/api/upscale/events", (e) => {
   return require(__hooks + "/upscale.js").handleEvents(e);
 });
+routerAdd("GET", "/api/upscale/messages", (e) => {
+  return require(__hooks + "/upscale.js").handleMessagesGet(e);
+});
+routerAdd("POST", "/api/upscale/messages", (e) => {
+  return require(__hooks + "/upscale.js").handleMessagesPost(e);
+});
+routerAdd("POST", "/api/upscale/messages/{uuid}/claim", (e) => {
+  return require(__hooks + "/upscale.js").handleMessageClaim(e);
+});
+routerAdd("POST", "/api/upscale/messages/{uuid}/processed", (e) => {
+  return require(__hooks + "/upscale.js").handleMessageProcessed(e);
+});
