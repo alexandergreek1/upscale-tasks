@@ -1,0 +1,14 @@
+{
+  "tasks": 1000,
+  "local_ms": {
+    "p50": 0.013,
+    "p95": 0.019,
+    "max": 0.241
+  },
+  "sync_simulated_ms": {
+    "p50": 50.7,
+    "p95": 77.4
+  },
+  "full_snapshots_normal": 0,
+  "silent_losses": 0
+}
