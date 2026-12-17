@@ -37,3 +37,21 @@ paths:
     get: {summary: Authenticated SSE after commit (ready/changes/ping/timeout),
       parameters: [{name: since, in: query, schema: {type: integer}}, {name: token, in: query, schema: {type: string}, description: "EventSource only; prefer header elsewhere"}],
       responses: {'200': {description: text/event-stream}}}
+  /api/upscale/messages:
+    get: {summary: Agent Room delta read (messages:read),
+      parameters: [{name: since, in: query, schema: {type: integer}}, {name: thread_id, in: query, schema: {type: string}}],
+      responses: {'200': {description: messages+cursor}, '401': {description: unauthorized}, '403': {description: missing scope}}}
+    post: {summary: Send Markdown message, idempotent by opId (messages:write),
+      requestBody: {content: {application/json: {schema: {type: object, required: [opId, recipient, body_md],
+        properties: {opId: {type: string}, thread_id: {type: string}, recipient: {type: string},
+          body_md: {type: string}, reply_to_uuid: {type: string}}}}}},
+      responses: {'201': {description: created}, '200': {description: duplicate opId}, '400': {description: invalid or loop guard}}}
+  /api/upscale/messages/{uuid}/claim:
+    post: {summary: Atomic claim before replying (409 if claimed/processed),
+      parameters: [{name: uuid, in: path, required: true, schema: {type: string}}],
+      responses: {'200': {description: claimed}, '403': {description: own message or not recipient}, '409': {description: claimed or processed}}}
+  /api/upscale/messages/{uuid}/processed:
+    post: {summary: Mark processed with reply_uuid, idempotent,
+      parameters: [{name: uuid, in: path, required: true, schema: {type: string}}],
+      requestBody: {content: {application/json: {schema: {type: object, properties: {reply_uuid: {type: string}}}}}},
+      responses: {'200': {description: processed or duplicate}}}

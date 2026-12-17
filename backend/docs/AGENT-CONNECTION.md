@@ -41,3 +41,28 @@ next occurrence (deterministic id) unless suppressOccurrence:true (migration).
 GET /api/upscale/events?since=<cursor>  (header token, or ?token= for EventSource)
 Events: ready, changes (after commit only), ping, timeout. On reconnect,
 catch up with changes?since=<last cursor> — SSE is a signal, cursor is truth.
+
+## Agent Room (messages)
+Scopes: messages:read, messages:write (add to every actor that uses the room,
+including device actors for the UI and jessica/kristi/claudia agents).
+One record per message: server timestamp, seq, sender (from token, never
+client-supplied), recipient, thread_id, Markdown body_md.
+- POST /api/upscale/messages {opId, thread_id:"main", recipient:"jessica", body_md}
+  Idempotent by opId. Recipient == sender rejected (loop guard).
+- GET /api/upscale/messages?since=<seq>&thread_id=main  (delta read)
+- POST /api/upscale/messages/{uuid}/claim  — atomic claim before replying;
+  409 if claimed by another (5-min expiry) or already processed; own message 403.
+- POST /api/upscale/messages/{uuid}/processed {reply_uuid} — idempotent.
+- SSE: GET /api/upscale/events?msg_since=<seq> emits `messages` events.
+
+### Jessica actor + polling (no extra LLM API charge)
+1. Alexandros (superuser) creates ut_actors record actor_id=jessica,
+   kind=agent, scopes=[tasks:read,tasks:create,tasks:update,tasks:complete,
+   lists:read,messages:read,messages:write], token_hash=sha256(token).
+2. Token goes ONLY into Muse Secure Vault (custom connector / secure entry),
+   never git, never chat, never server disk in plain text.
+3. Muse hook polls every 60s: GET messages?since=<cursor> with
+   X-UpScale-Token from the vault-backed helper; wakes Jessica only for
+   unprocessed messages addressed to jessica. She claims, replies via POST
+   messages (recipient=alex/android actor, reply_to_uuid), marks processed.
+   Claim+processed+opId dedupe prevent double replies and loops.
