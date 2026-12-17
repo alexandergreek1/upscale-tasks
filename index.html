@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UpScale Tasks — Οι Δουλειές μου</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="icon.svg">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#2563eb">
 <style>
 :root{--blue:#2563eb;--bg:#f4f6fb;--card:#fff;--text:#172033;--muted:#687386;--line:#e2e7f0;--red:#dc2626;--green:#15803d}
@@ -2879,6 +2879,99 @@ async function postSync(url,payload){
   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)});
   return r.json();
 }
+
+/* ===== 6.0 PocketBase (Hetzner) delta sync + SSE =====
+   Ενεργοποιείται όταν η διεύθυνση συγχρονισμού είναι tasks.upscalegroup.eu
+   (ή περιέχει /api/upscale). Το κλειδί είναι το actor token της συσκευής.
+   Offline: οι αλλαγές μένουν στο IndexedDB outbox και ανεβαίνουν μόνες τους. */
+function isPocketBaseSync(url){return /tasks\.upscalegroup\.eu|\/api\/upscale/.test(url||"")}
+function pbBase(url){try{return new URL(url).origin}catch(e){return String(url).replace(/\/api\/upscale.*$/,"").replace(/\/$/,"")}}
+async function pbListId(name){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("upscale-list|"+String(name||"Εργασίες").trim()));
+  const h=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+  return h.slice(0,8)+"-"+h.slice(8,12)+"-5"+h.slice(13,16)+"-a"+h.slice(17,20)+"-"+h.slice(20,32);
+}
+function pbToClient(snap,listNames){
+  return {id:snap.id,title:snap.title||"",due:snap.due||"",list:listNames.get(snap.list_id)||"Εργασίες",
+    category:snap.category||"",sos:!!snap.sos,done:!!snap.done,notes:snap.notes||"",
+    steps:snap.steps||[],repeat:snap.repeat||"",reminder:snap.reminder_at||"",
+    myDayDate:snap.my_day_date||"",myDay:!!snap.my_day_date,archived:!!snap.archived,
+    deleted:!!snap.deleted,order:snap.sort_order||0,updatedAt:Date.parse(snap.updated_at||"")||Date.now(),
+    reminderVersion:snap.reminder_version||1,timezone:snap.timezone||"Europe/Athens",rev:snap.rev};
+}
+let pbEventSource=null;
+function pbStartSse(base,key){
+  if(pbEventSource||typeof EventSource==="undefined")return;
+  try{
+    const cursor=Number(localStorage.getItem("upscale-pb-cursor")||0);
+    pbEventSource=new EventSource(base+"/api/upscale/events?since="+cursor+"&token="+encodeURIComponent(key));
+    pbEventSource.addEventListener("changes",()=>autoSync());
+    pbEventSource.onerror=()=>{try{pbEventSource.close()}catch(e){} pbEventSource=null;
+      setTimeout(()=>{const u=localStorage.getItem("alex-todo-sync-url"),k=localStorage.getItem("alex-todo-sync-key");
+        if(u&&k&&isPocketBaseSync(u))pbStartSse(pbBase(u),k)},15000)};
+  }catch(e){pbEventSource=null}
+}
+async function pbSync(url,key){
+  const base=pbBase(url);
+  const headers={"Content-Type":"application/json","X-UpScale-Token":key};
+  const snapRes=await fetch(base+"/api/upscale/snapshot",{headers});
+  if(!snapRes.ok)throw new Error("snapshot "+snapRes.status);
+  const snap=await snapRes.json();
+  const listNames=new Map((snap.lists||[]).map(l=>[l.id,l.name]));
+  const revOf=new Map([...(snap.tasks||[]),...(snap.lists||[])].map(x=>[x.id,x.rev]));
+  const ops=[];
+  const pending=selectDeltaChanges(tasks,outboxIds);
+  const neededLists=new Set(pending.map(t=>t.list||"Εργασίες"));
+  for(const name of neededLists){
+    const lid=await pbListId(name);
+    if(!revOf.has(lid))ops.push({opId:newOpId(),kind:"create",entity:"list",entityId:lid,baseRev:0,fields:{name}});
+    listNames.set(lid,name);
+  }
+  const sent=[];
+  for(const t of pending){
+    const lid=await pbListId(t.list||"Εργασίες");
+    const fields={title:t.title,list_id:lid,category:t.category||"",due:t.due||null,
+      reminder_at:t.reminder||null,timezone:t.timezone||"Europe/Athens",sos:!!t.sos,
+      notes:t.notes||"",steps:t.steps||[],repeat:t.repeat||null,
+      my_day_date:t.myDayDate||null,archived:!!t.archived,sort_order:t.order||0};
+    const exists=revOf.has(t.id);
+    ops.push({opId:outboxOps.get(t.id)||newOpId(),kind:exists?"update":"create",
+      entity:"task",entityId:t.id,baseRev:exists?revOf.get(t.id):0,fields});
+    sent.push(t);
+    if(t.done&&!(snap.tasks||[]).find(x=>x.id===t.id&&x.done))
+      ops.push({opId:newOpId(),kind:"complete",suppressOccurrence:true,entity:"task",entityId:t.id,baseRev:(revOf.get(t.id)||0)+1,fields:{}});
+    if(t.deleted&&!(snap.tasks||[]).find(x=>x.id===t.id&&x.deleted))
+      ops.push({opId:newOpId(),kind:"delete",entity:"task",entityId:t.id,baseRev:(revOf.get(t.id)||0)+1,fields:{}});
+  }
+  let cursor=Number(localStorage.getItem("upscale-pb-cursor")||0);
+  const ackedIds=[];
+  for(let i=0;i<ops.length;i+=50){
+    const r=await fetch(base+"/api/upscale/sync",{method:"POST",headers,
+      body:JSON.stringify({epoch:snap.epoch||1,cursor,ops:ops.slice(i,i+50)})});
+    if(!r.ok)throw new Error("sync "+r.status);
+    const data=await r.json(); cursor=data.cursor;
+    for(const a of data.acked||[])ackedIds.push(a.opId);
+    if((data.rejected||[]).length)console.warn("pb rejected",data.rejected);
+  }
+  const pull=await fetch(base+"/api/upscale/changes?epoch="+(snap.epoch||1)+"&since="+cursor,{headers});
+  if(pull.ok){const d=await pull.json();cursor=d.cursor}
+  localStorage.setItem("upscale-pb-cursor",String(cursor));
+  // Refresh local from server snapshot, but never drop unacked pending.
+  const snap2=await (await fetch(base+"/api/upscale/snapshot",{headers})).json();
+  const names2=new Map((snap2.lists||[]).map(l=>[l.id,l.name]));
+  const remote=(snap2.tasks||[]).map(t=>pbToClient(t,names2));
+  const ackedSet=new Set(ackedIds);
+  const stillPending=sent.filter(t=>!ackedSet.has(outboxOps.get(t.id)));
+  tasks=mergeTasks(stillPending.concat(tasks.filter(t=>!remote.some(r=>r.id===t.id)&&outboxIds.has(t.id))),remote);
+  normalizeAll();ensureListsFromTasks();
+  for(const t of sent)if(ackedSet.has(outboxOps.get(t.id))){outboxIds.delete(t.id);outboxOps.delete(t.id)}
+  localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
+  await persistLocalDb(true);
+  render();
+  pbStartSse(base,key);
+  return true;
+}
+
 async function autoSync(forceFull=false){
   if(idbInitPromise){try{await idbInitPromise}catch(e){}}
   const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
@@ -2887,6 +2980,17 @@ async function autoSync(forceFull=false){
   if(syncInFlight){syncQueued=true;return false}
   syncInFlight=true;
   setSyncStatus("busy","Συγχρονισμός…");
+  if(isPocketBaseSync(url)){
+    let pbOk=false;
+    try{pbOk=await pbSync(url,key);
+      const now=new Date(),hh=String(now.getHours()).padStart(2,"0"),mm=String(now.getMinutes()).padStart(2,"0");
+      setSyncStatus("ok","Συγχρονίστηκε "+hh+":"+mm);$("status").textContent="Συγχρονισμένο. 💖";
+    }catch(e){setSyncStatus("err","Χωρίς σύνδεση τώρα, θα συγχρονιστεί μόνος του");
+      clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(()=>autoSync(),5000)}
+    finally{syncInFlight=false;
+      if(syncQueued){syncQueued=false;clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(()=>autoSync(),800)}}
+    return pbOk;
+  }
   const revAtStart=localRev;
   const fcmToken=localStorage.getItem("upscale-fcm-token")||"";
   const lastFull=Number(localStorage.getItem("upscale-last-full-sync")||0);
@@ -3246,6 +3350,81 @@ fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now
      $("updateClose").onclick=()=>{localStorage.setItem("alex-todo-dismissed-update",v.version);b.style.display="none"};
    }
  }).catch(()=>{});
+</script>
+
+<!-- ===== Agent Room (6.0) ===== -->
+<button id="agentRoomBtn" type="button" style="position:fixed;right:16px;bottom:96px;z-index:9998;background:#0f766e;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer">💬 Agent Room</button>
+<div id="agentRoom" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55)">
+ <div style="position:absolute;right:0;top:0;bottom:0;width:min(440px,100vw);background:#1f1f1f;color:#eee;display:flex;flex-direction:column">
+  <div style="display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #333">
+   <strong style="flex:1">Agent Room</strong>
+   <select id="arRecipient" style="background:#2b2b2b;color:#eee;border:1px solid #444;border-radius:8px;padding:6px">
+    <option value="jessica">Τζέσικα</option><option value="kristi">Κρίστι</option>
+    <option value="claudia">Κλόντια</option><option value="all">Όλοι</option>
+   </select>
+   <button id="arClose" type="button" style="background:transparent;border:0;color:#eee;font-size:20px;cursor:pointer">✕</button>
+  </div>
+  <div id="arMsgs" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px"></div>
+  <div style="padding:10px;border-top:1px solid #333;display:flex;gap:8px">
+   <textarea id="arInput" rows="2" placeholder="Γράψε μήνυμα (Markdown)…" style="flex:1;background:#2b2b2b;color:#eee;border:1px solid #444;border-radius:10px;padding:10px;resize:none"></textarea>
+   <button id="arSend" type="button" style="background:#0f766e;color:#fff;border:0;border-radius:10px;padding:0 16px;cursor:pointer">Αποστολή</button>
+  </div>
+ </div>
+</div>
+<script>
+(function(){
+  var cursor=Number(localStorage.getItem("upscale-ar-cursor")||0), seen={}, es=null;
+  function cfg(){var u=localStorage.getItem("alex-todo-sync-url"),k=localStorage.getItem("alex-todo-sync-key");
+    if(!u||!k||!/tasks\.upscalegroup\.eu|\/api\/upscale/.test(u))return null;
+    var base; try{base=new URL(u).origin}catch(e){base=u.replace(/\/api\/upscale.*$/,"").replace(/\/$/,"")}
+    return {base:base,key:k};}
+  function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+  function md(t){return esc(t).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+    .replace(/`([^`]+)`/g,"<code>$1</code>")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener" style="color:#5eead4">$1</a>')
+    .replace(/\n/g,"<br>")}
+  function render(m){
+    if(seen[m.id])return; seen[m.id]=1;
+    var box=document.getElementById("arMsgs"), d=document.createElement("div");
+    var mine=m.sender!=="jessica"&&m.sender!=="kristi"&&m.sender!=="claudia";
+    d.style.cssText="max-width:88%;padding:8px 11px;border-radius:12px;line-height:1.4;"+
+      (mine?"align-self:flex-end;background:#0f766e":"align-self:flex-start;background:#2b2b2b");
+    d.innerHTML='<div style="font-size:11px;opacity:.75">'+esc(m.sender)+" → "+esc(m.recipient)+" · "+
+      esc(new Date(m.created_at).toLocaleString("el-GR"))+'</div><div>'+md(m.body_md)+"</div>";
+    box.appendChild(d); box.scrollTop=box.scrollHeight;
+    if(m.seq>cursor){cursor=m.seq;localStorage.setItem("upscale-ar-cursor",String(cursor))}
+  }
+  async function pull(){
+    var c=cfg(), box=document.getElementById("arMsgs");
+    if(!c){box.innerHTML='<div style="opacity:.8">Σύνδεσε πρώτα το UpScale Tasks 6.0 (tasks.upscalegroup.eu) από τον Συγχρονισμό.</div>';return}
+    try{
+      var r=await fetch(c.base+"/api/upscale/messages?since=0&thread_id=main",{headers:{"X-UpScale-Token":c.key}});
+      if(!r.ok)throw new Error(r.status);
+      var d=await r.json(); (d.messages||[]).forEach(render);
+    }catch(e){box.innerHTML='<div style="opacity:.8">Δεν φορτώθηκαν τα μηνύματα ('+esc(e.message)+"). Έλεγξε σύνδεση/token με messages scopes.</div>"}
+  }
+  function sse(){
+    var c=cfg(); if(!c||es||typeof EventSource==="undefined")return;
+    es=new EventSource(c.base+"/api/upscale/events?since=0&msg_since="+cursor+"&token="+encodeURIComponent(c.key));
+    es.addEventListener("messages",function(ev){try{(JSON.parse(ev.data).messages||[]).forEach(render)}catch(e){}});
+    es.onerror=function(){try{es.close()}catch(e){} es=null; setTimeout(sse,15000)};
+  }
+  document.getElementById("agentRoomBtn").onclick=function(){
+    document.getElementById("agentRoom").style.display="block"; pull(); sse();};
+  document.getElementById("arClose").onclick=function(){
+    document.getElementById("agentRoom").style.display="none";};
+  document.getElementById("arSend").onclick=async function(){
+    var c=cfg(), inp=document.getElementById("arInput"), text=inp.value.trim();
+    if(!c||!text)return;
+    var opId=(crypto.randomUUID?crypto.randomUUID():"op-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+    var r=await fetch(c.base+"/api/upscale/messages",{method:"POST",
+      headers:{"Content-Type":"application/json","X-UpScale-Token":c.key},
+      body:JSON.stringify({opId:opId,thread_id:"main",
+        recipient:document.getElementById("arRecipient").value,body_md:text})});
+    if(r.ok){var d=await r.json(); render(d.message); inp.value="";}
+    else alert("Δεν στάλθηκε ("+r.status+")");
+  };
+})();
 </script>
 </body>
 </html>
