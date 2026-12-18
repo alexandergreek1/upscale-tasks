@@ -1400,7 +1400,7 @@ function openTaskFromNotification(taskId){
 let nativeListenersReady=false;
 async function initNativeNotifications(){
   const local=NativeNotifications();
-  const push=window.Capacitor?.Plugins?.PushNotifications||null;
+  const push=(window.__UPSCALE_FCM_CONFIGURED__===true)?(window.Capacitor?.Plugins?.PushNotifications||null):null; /* 6.2: χωρίς google_app_id το Firebase register μπορεί να ρίξει native crash Android 17/Xiaomi· απενεργοποιημένο μέχρι έγκυρη διαμόρφωση, LocalNotifications ανέπαφες */
   if(local&&!nativeListenersReady){
     nativeListenersReady=true;
     try{
@@ -3159,7 +3159,7 @@ $("pushBtn").onclick=async()=>{
   if(NativeNotifications()){
     await scheduleNativeNotifications(true);
     await ensureExactAlarms();
-    const push=window.Capacitor?.Plugins?.PushNotifications;
+    const push=(window.__UPSCALE_FCM_CONFIGURED__===true)?window.Capacitor?.Plugins?.PushNotifications:null;
     if(push){try{
       const perm=await push.requestPermissions();
       if(perm.receive==="granted")await push.register();
@@ -3378,7 +3378,15 @@ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{if
    (προφίλ + έξυπνες λίστες + δικές του λίστες) ένα πάτημα πίσω
    σημαίνει έξοδος/ελαχιστοποίηση. Πουθενά αλλού δεν βγαίνει. */
 let allowHistoryExit=false;
-function handleBackPress(){
+let lastBackPressAt=0;
+function backLog(m){try{console.log("[upscale-back] "+m);localStorage.setItem("upscale-back-log",new Date().toISOString()+" "+m)}catch(e){}}
+function handleBackPress(source){
+  const now=Date.now();
+  if(now-lastBackPressAt<350){backLog("dedupe "+source);return true}
+  lastBackPressAt=now;
+  backLog("press via "+(source||"?")+" detail="+document.body.classList.contains("detail-open"));
+  const ar=document.getElementById("agentRoom");
+  if(ar&&ar.style.display&&ar.style.display!=="none"){ar.style.display="none";backLog("closed agentRoom");return true}
   const dlg=document.querySelector("dialog[open]");
   if(dlg){if(dlg.id==="deleteDialog")pendingDeleteId=null;dlg.close();return true}
   if(!$("ctxMenu").hidden){closeCtxMenu();return true}
@@ -3390,7 +3398,11 @@ function handleBackPress(){
   }
   if(document.body.classList.contains("search-open")){closeSearch();return true}
   if(document.body.classList.contains("suggest-open")){closeSuggestions();return true}
-  if(document.body.classList.contains("detail-open")){closeDetail();return true}
+  /* 6.4: λεπτομέρειες = ακριβώς σαν το ✕ (closeDetail), ποτέ έξοδος.
+     Έλεγχος και class σώματος και ορατότητας pane, για σιγουριά. */
+  const pane=$("detailPane");
+  if(document.body.classList.contains("detail-open")||(pane&&pane.classList.contains("open"))){
+    closeDetail();backLog("closed detail");return true}
   if($("addForm").classList.contains("open")){$("addForm").classList.remove("open");return true}
   const mobile=window.matchMedia("(max-width:820px)").matches;
   if(mobile&&!document.body.classList.contains("home")){
@@ -3399,30 +3411,56 @@ function handleBackPress(){
   if(!mobile&&(view!=="myday"||activeList)){
     view="myday";activeList="";render();return true;
   }
-  if(!mobile)return false; /* desktop/web: κανονική πλοήγηση browser */
-  /* Αρχική οθόνη λιστών: ένα πάτημα πίσω = έξοδος/ελαχιστοποίηση. */
+  if(!mobile)return false;
+  /* ΜΟΝΟ αρχική οθόνη λιστών: έξοδος/ελαχιστοποίηση.
+     Από native MainActivity επιστρέφουμε false ώστε εκείνο να
+     κάνει moveTaskToBack· αλλιώς plugin/history. */
+  backLog("home exit via "+(source||"?"));
+  if(source==="native")return false;
   const CapApp=window.Capacitor?.Plugins?.App;
   if(CapApp?.minimizeApp){CapApp.minimizeApp();return true}
   if(CapApp?.exitApp){CapApp.exitApp();return true}
   allowHistoryExit=true;history.back();return true;
 }
-try{
-  const CapApp=window.Capacitor?.Plugins?.App;
-  if(CapApp&&CapApp.addListener)CapApp.addListener("backButton",()=>handleBackPress());
-}catch(e){}
-/* Fallback web/PWA: εγγραφή στο ιστορικό, ώστε το πίσω του browser
-   να κάνει το ίδιο με το κουμπί του κινητού. */
+/* 6.4 ΡΙΖΑ ΤΟΥ ΠΡΟΒΛΗΜΑΤΟΣ: το @capacitor/app ΔΕΝ ήταν στο APK
+   (capacitor.plugins.json: μόνο local/push notifications), άρα
+   Plugins.App ήταν undefined, κανένας backButton listener δεν
+   εγγραφόταν ποτέ και το Android έκανε την προεπιλογή του
+   (εξαφάνιση εφαρμογής) ακόμη και με ανοιχτές λεπτομέρειες.
+   Τώρα: (1) native MainActivity.onBackPressed καλεί απευθείας
+   window.__upscaleBackPress, (2) plugin listener αν υπάρχει με
+   επανέλεγχο, (3) cordova backbutton, (4) popstate παγίδα πάντα.
+   Το dedupe 350ms κρατά ένα φυσικό πάτημα = μία ενέργεια. */
+window.__upscaleBackPress=function(){return handleBackPress("native")?"handled":"exit"};
+let hasNativeBack=false;
+function registerCapacitorBack(){
+  try{
+    const CapApp=window.Capacitor?.Plugins?.App;
+    if(CapApp&&CapApp.addListener&&!hasNativeBack){
+      CapApp.addListener("backButton",ev=>{backLog("plugin backButton canGoBack="+(ev&&ev.canGoBack));handleBackPress("plugin")});
+      hasNativeBack=true;backLog("plugin listener registered");return true;
+    }
+  }catch(e){backLog("plugin register error "+e)}
+  return hasNativeBack;
+}
+registerCapacitorBack();
+document.addEventListener("deviceready",registerCapacitorBack,false);
+let backRegTries=0;
+const backRegTimer=setInterval(()=>{if(registerCapacitorBack()||++backRegTries>20)clearInterval(backRegTimer)},500);
+document.addEventListener("backbutton",e=>{try{e.preventDefault()}catch(_){}handleBackPress("cordova")},false);
+window.addEventListener("upscale-back",()=>handleBackPress("event"));
 try{
   history.pushState({upscaleBack:true},"",location.href);
   window.addEventListener("popstate",()=>{
     if(allowHistoryExit)return;
-    if(handleBackPress()){
+    if(handleBackPress("popstate")){
       try{history.pushState({upscaleBack:true},"",location.href)}catch(e){}
     }
   });
 }catch(e){}
+backLog("back handlers installed plugin="+hasNativeBack);
 
-const APP_VERSION="6.1";
+const APP_VERSION="6.4";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
