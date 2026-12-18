@@ -3,7 +3,7 @@
 const fs = require("fs");
 const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
 const must = [
-  'APP_VERSION="6.9"',
+  'APP_VERSION="7.0"',
   "ptrIndicator",
   "Τράβα για συγχρονισμό",
   "Άφησε για συγχρονισμό",

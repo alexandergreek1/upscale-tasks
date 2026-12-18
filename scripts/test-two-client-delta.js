@@ -3,7 +3,7 @@
 // confirmed-but-missing tasks, complete ack clears outbox.
 const fs=require("fs"),assert=require("assert");
 const html=fs.readFileSync(__dirname+"/../index.html","utf8");
-for(const m of ['APP_VERSION="6.9"',"server_cursor","baseOpId+\":complete\"","got<500","Heal:",
+for(const m of ['APP_VERSION="7.0"',"server_cursor","baseOpId+\":complete\"","got<500","Heal:",
   "isLegacySheetSync","script\\.google\\.com","Παλιά σύνδεση Sheet","rescueIds","delta incomplete",
   "max(env(safe-area-inset-top),24px)"])
   assert(html.includes(m),"missing "+m);
