@@ -161,6 +161,7 @@ jobs:
           node scripts/test-delta-sync.js
           node scripts/test-back-button.js
           node scripts/test-notifications.js
+          node scripts/test-mobile-context-menu.js
 
       - name: Backend migration compatibility check (backend deploys only)
         if: inputs.deploy_backend
