@@ -406,7 +406,8 @@ function handleSync(e) {
       (r.result === "rejected" ? rejected : acked).push(r);
     }
     var pulled = pullChanges(tx, body.cursor || 0, 500);
-    out = { epoch: epoch, acked: acked, rejected: rejected, changes: pulled.changes, cursor: pulled.cursor };
+    out = { epoch: epoch, acked: acked, rejected: rejected, changes: pulled.changes, cursor: pulled.cursor,
+            server_cursor: (stateRec.get("next_server_seq") || 1) - 1 };
   });
   if (out && out.error) return e.json(409, out);
   if (lastSeq) broadcast(lastSeq); // SSE strictly after commit
@@ -420,7 +421,9 @@ function handleChanges(e) {
   var epoch = epochOf($app);
   if (q.get("epoch") && +q.get("epoch") !== epoch) return e.json(409, { error: "epoch_mismatch", epoch: epoch });
   var pulled = pullChanges($app, +(q.get("since") || 0), 500);
-  return e.json(200, { epoch: epoch, changes: pulled.changes, cursor: pulled.cursor });
+  var st = $app.findRecordsByFilter("ut_sync_state", "", "", 1, 0);
+  return e.json(200, { epoch: epoch, changes: pulled.changes, cursor: pulled.cursor,
+                       server_cursor: st.length ? ((st[0].get("next_server_seq") || 1) - 1) : 0 });
 }
 function handleSnapshot(e) {
   var actor = actorFrom(e);
@@ -592,10 +595,53 @@ function handleMessageProcessed(e){
   return e.json(status,out);
 }
 
+// ===== Pairing (7.0): PC creates one-time code, phone redeems, gets own token =====
+var DEVICE_SCOPES=["tasks:read","tasks:create","tasks:update","tasks:complete","tasks:delete","tasks:restore","lists:read","lists:create","lists:update","messages:read","messages:write"];
+function pairingCode(){try{return $security.randomStringWithAlphabet(8,"ABCDEFGHJKMNPQRSTUVWXYZ23456789")}catch(_){return $security.randomString(8).toUpperCase()}}
+function handlePairingCreate(e){
+  var actor=actorFrom(e); if(!actor)return e.json(401,{error:"unauthorized"});
+  if(actor.kind!=="device")return e.json(403,{error:"only a connected device can pair a new device"});
+  var code=pairingCode(), now=new Date(), exp=new Date(now.getTime()+10*60*1000);
+  $app.runInTransaction(function(tx){
+    var old=tx.findRecordsByFilter("ut_pairing_codes","created_by = {:a} && used_at = ''","",50,0,{a:actor.id});
+    for(var i=0;i<old.length;i++){old[i].set("used_at",nowISO());old[i].set("used_by","invalidated");tx.save(old[i]);}
+    var r=new Record(tx.findCollectionByNameOrId("ut_pairing_codes"));
+    r.set("code_hash",$security.sha256(code));r.set("created_by",actor.id);
+    r.set("expires_at",exp.toISOString());r.set("used_at","");r.set("used_by","");
+    r.set("attempts",0);r.set("created_at",now.toISOString());tx.save(r);
+  });
+  return e.json(201,{code:code,expires_at:exp.toISOString(),
+    pair_url:"https://tasks.upscalegroup.eu/app/index.html#pair="+code});
+}
+function handlePairingRedeem(e){
+  var body={}; try{body=e.requestInfo().body||{}}catch(_){}
+  var code=String(body.code||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  var deviceName=String(body.device_name||"Κινητό").slice(0,60);
+  if(code.length!==8)return e.json(400,{error:"invalid pairing code"});
+  var out=null,status=200;
+  $app.runInTransaction(function(tx){
+    var rec=null;
+    try{rec=tx.findFirstRecordByFilter("ut_pairing_codes","code_hash = {:h}",{h:$security.sha256(code)})}catch(_){}
+    if(!rec||rec.get("used_at")||Date.parse(rec.get("expires_at"))<Date.now()){
+      status=401;out={error:"pairing code expired or already used"};return;}
+    var token=$security.randomString(48);
+    var actorId="device-"+$security.randomStringWithAlphabet(10,"abcdefghijklmnopqrstuvwxyz0123456789");
+    var a=new Record(tx.findCollectionByNameOrId("ut_actors"));
+    a.set("actor_id",actorId);a.set("name",deviceName);a.set("kind","device");
+    a.set("scopes",DEVICE_SCOPES);a.set("token_hash",$security.sha256(token));
+    a.set("revoked_at","");a.set("max_deletes_per_day",100);a.set("last_seen_at",nowISO());
+    tx.save(a);
+    rec.set("used_at",nowISO());rec.set("used_by",actorId);tx.save(rec);
+    out={url:"https://tasks.upscalegroup.eu",token:token,actor_id:actorId};
+  });
+  return e.json(status,out);
+}
+
 module.exports = {
   handleSync: handleSync, handleChanges: handleChanges, handleSnapshot: handleSnapshot,
   handleTasks: handleTasks, handleLists: handleLists, handleAgentOp: handleAgentOp,
   handleEvents: handleEvents, handleMessagesGet: handleMessagesGet,
   handleMessagesPost: handleMessagesPost, handleMessageClaim: handleMessageClaim,
-  handleMessageProcessed: handleMessageProcessed, occurrenceId: occurrenceId, emailTaskId: emailTaskId,
+  handleMessageProcessed: handleMessageProcessed,
+  handlePairingCreate: handlePairingCreate, handlePairingRedeem: handlePairingRedeem, occurrenceId: occurrenceId, emailTaskId: emailTaskId,
 };
