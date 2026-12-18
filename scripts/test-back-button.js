@@ -1,5 +1,5 @@
 const fs=require('fs');const s=fs.readFileSync('index.html','utf8');
-for(const m of ['__upscaleBackPress','backbutton','registerCapacitorBack','APP_VERSION="6.8"','closed detail'])
+for(const m of ['__upscaleBackPress','backbutton','registerCapacitorBack','APP_VERSION="6.9"','closed detail'])
   if(!s.includes(m)) throw new Error('missing '+m);
 const main=fs.readFileSync('android/app/src/main/java/gr/upscale/tasks/MainActivity.java','utf8');
 for(const m of ['onBackPressed','__upscaleBackPress','moveTaskToBack','evaluateJavascript'])

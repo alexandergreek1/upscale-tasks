@@ -3,7 +3,9 @@
 // confirmed-but-missing tasks, complete ack clears outbox.
 const fs=require("fs"),assert=require("assert");
 const html=fs.readFileSync(__dirname+"/../index.html","utf8");
-for(const m of ['APP_VERSION="6.8"',"server_cursor","baseOpId+\":complete\"","got<500","Heal:"])
+for(const m of ['APP_VERSION="6.9"',"server_cursor","baseOpId+\":complete\"","got<500","Heal:",
+  "isLegacySheetSync","script\\.google\\.com","Παλιά σύνδεση Sheet","rescueIds","delta incomplete",
+  "max(env(safe-area-inset-top),24px)"])
   assert(html.includes(m),"missing "+m);
 
 // Extract real client sync functions and run them with stubs.
@@ -15,6 +17,8 @@ global.normalizeAll=()=>{};global.ensureListsFromTasks=()=>{};global.render=()=>
 global.persistLocalDb=async()=>{};global.selectDeltaChanges=(all,ids)=>all.filter(x=>ids.has(x.id));
 global.newOpId=()=>"op-"+Math.random().toString(36).slice(2,10);
 global.pbStartSse=()=>{};
+global.mergeTasks=(local,remote)=>{const seen=new Set(local.map(t=>t.id));
+  return local.concat(remote.filter(t=>!seen.has(t.id)))};
 // expose globals used inside eval'd code
 global.tasks=tasks;global.outboxIds=outboxIds;global.outboxOps=outboxOps;
 Object.defineProperty(global,"tasks",{get:()=>tasks,set:v=>tasks=v});
@@ -30,7 +34,14 @@ function serverCreate(id,title,due){
 }
 let fetchCalls=0,lastReqBytes=0;
 global.fetch=async(url,opts)=>{
-  fetchCalls++;lastReqBytes=(opts.body||"").length;
+  fetchCalls++;
+  if(String(url).includes("/snapshot")){
+    return {ok:true,status:200,json:async()=>({epoch:1,cursor:seq,
+      lists:[{id:"list-ergasies",rev:1,name:"Εργασίες",deleted:false},
+             {id:"list-ygeia",rev:1,name:"Υγεία",deleted:false}],
+      tasks:[...serverTasks.values()]})};
+  }
+  lastReqBytes=(opts.body||"").length;
   const body=JSON.parse(opts.body);
   const acked=(body.ops||[]).map(o=>({opId:o.opId,result:"applied"}));
   for(const o of body.ops||[]){
@@ -46,7 +57,7 @@ global.fetch=async(url,opts)=>{
   return {ok:true,status:200,json:async()=>({epoch:1,acked,rejected:[],changes,cursor,server_cursor:seq})};
 };
 
-eval(seg+";global.__pbSync=pbSync;global.__pbSaveConfirmed=pbSaveConfirmed;");
+eval(seg+";global.__pbSync=pbSync;global.__pbSaveConfirmed=pbSaveConfirmed;global.__isLegacy=isLegacySheetSync;");
 
 (async()=>{
   // Mobile confirmed state: empty DB at cursor 0, one list known.
@@ -69,5 +80,30 @@ eval(seg+";global.__pbSync=pbSync;global.__pbSaveConfirmed=pbSaveConfirmed;");
   outboxIds.add(t.id);outboxOps.set(t.id,"op-fixed-1");
   await __pbSync("https://tasks.upscalegroup.eu","k");
   assert(!outboxIds.has(t.id),"complete ack cleared outbox");
-  console.log("TWO-CLIENT DELTA TESTS OK (1200 drain, no-change zero, heal, complete ack)");
+  // Agent-created task (seq4108 appointment) reaches mobile via delta.
+  serverCreate("agent-appt","ΡΑΝΤΕΒΟΥ ΟΦΘΑΛΜΙΑΤΡΟΣ 18/12 19:30 Καλαϊτζίδου","2026-12-18");
+  await __pbSync("https://tasks.upscalegroup.eu","k");
+  assert(tasks.some(t=>t.id==="agent-appt"&&t.due==="2026-12-18"),"agent appointment on mobile");
+  // Legacy Sheet connection is detected (root cause: mobile synced old base).
+  assert(__isLegacy("https://script.google.com/macros/s/XXX/exec"),"legacy sheet detected");
+  assert(!__isLegacy("https://tasks.upscalegroup.eu"),"pb not legacy");
+  // First PB connect rescue: local-only mobile tasks (Μεμουλι/Ηξξξξ written
+  // while on old Sheet) survive snapshot and upload; newer local done kept.
+  for(const k of Object.keys(store))delete store[k];
+  const doneLocal=tasks.find(t=>t.id==="agent-appt");
+  tasks=[
+    {id:"local-memouli",title:"Μεμουλι 1700-1800",due:"2026-12-18",list:"Εργασίες",category:"Άλλο",
+     sos:false,done:false,notes:"",steps:[],repeat:"",reminder:"",myDayDate:"2026-12-18",myDay:true,
+     archived:false,deleted:false,order:4,updatedAt:Date.now()},
+    Object.assign({},doneLocal,{done:true,updatedAt:Date.now()+1000}),
+  ];
+  outboxIds.clear();outboxOps.clear();
+  const opsBefore=seq;
+  await __pbSync("https://tasks.upscalegroup.eu","k");
+  assert(tasks.some(t=>t.id==="local-memouli"),"rescued local-only task kept");
+  assert(tasks.some(t=>t.id==="agent-appt"&&t.done),"newer local completion kept");
+  assert(tasks.length>1000,"snapshot tasks present after rescue, got "+tasks.length);
+  assert(seq>opsBefore,"rescue uploaded ops to server");
+  assert(!outboxIds.has("local-memouli"),"rescue ack cleared outbox");
+  console.log("TWO-CLIENT DELTA TESTS OK (1200 drain, no-change zero, heal, complete ack, agent task, legacy guard, snapshot rescue)");
 })().catch(e=>{console.error(e);process.exit(1)});
