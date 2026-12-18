@@ -1,0 +1,261 @@
+# Manual deployment of UpScale Tasks to the Hetzner server.
+#
+# Real installation (fixed, not configurable from the workflow):
+#   APP_DIR=/opt/upscale-tasks-staging
+#   FRONTEND_DIR=/var/www/upscale-tasks-v6/app
+#   SERVICE=upscale-tasks-staging
+#   BACKEND_PORT=8091
+#
+# Safety contract:
+# - Runs ONLY when a human starts it (workflow_dispatch). Never on push.
+# - Frontend-only by default. Backend deployment is opt-in and additionally
+#   requires typing BACKEND, a local migration compatibility check, and the
+#   server-side mechanism's own backup + migration check + rollback.
+# - NEVER deletes, replaces, moves or restores pb_data / the SQLite database.
+# - SSH host key verification is MANDATORY: HETZNER_SSH_KNOWN_HOSTS must be
+#   set and every ssh/rsync call uses StrictHostKeyChecking=yes.
+#   There is no trust-on-first-use fallback.
+# - No general sudo in this workflow. The only privileged call is the single
+#   restricted, root-owned deployment mechanism that Kristi installs on the
+#   Hetzner server (interface documented below). All paths, the service name
+#   and the backend port are hard-coded inside that mechanism; the workflow
+#   cannot redirect it elsewhere.
+# - Zero added cost: one short ubuntu-latest job, manual runs only.
+#
+# Required GitHub Secrets (Settings > Secrets and variables > Actions):
+#   HETZNER_SSH_HOST         e.g. 62.238.24.247 or tasks.upscalegroup.eu
+#   HETZNER_SSH_USER         restricted deployment user, e.g. jessica-deploy (NOT root)
+#   HETZNER_SSH_PRIVATE_KEY  private key of a SEPARATE deployment key pair
+#   HETZNER_SSH_KNOWN_HOSTS  output of: ssh-keyscan -H <host>  (REQUIRED)
+# Optional GitHub Variables:
+#   HETZNER_SSH_PORT         22 (default)
+#
+# ---------------------------------------------------------------------------
+# Restricted deployment mechanism interface (installed by Kristi on Hetzner)
+# ---------------------------------------------------------------------------
+# Binary: /usr/local/sbin/upscale-tasks-deploy
+#   - Owned by root:root, mode 0755, not writable by the deployment user.
+#   - The ONLY sudoers entry for the deployment user is exactly:
+#       jessica-deploy ALL=(root) NOPASSWD: /usr/local/sbin/upscale-tasks-deploy
+#     No other sudo command is granted or used.
+#   - Hard-coded inside the mechanism (never taken from arguments):
+#       APP_DIR=/opt/upscale-tasks-staging
+#       FRONTEND_DIR=/var/www/upscale-tasks-v6/app
+#       SERVICE=upscale-tasks-staging
+#       BACKEND_PORT=8091
+#   - It validates every argument and rejects anything unexpected.
+#
+# Commands the workflow may call (exact interface):
+#   sudo -n /usr/local/sbin/upscale-tasks-deploy deploy-frontend <stage-dir>
+#   sudo -n /usr/local/sbin/upscale-tasks-deploy deploy-backend  <stage-dir>
+#   sudo -n /usr/local/sbin/upscale-tasks-deploy rollback      <backup-dir>
+#   sudo -n /usr/local/sbin/upscale-tasks-deploy health
+#
+#   <stage-dir>  must match /tmp/upscale-deploy-<run>-<attempt>, be owned by
+#                the deployment user, and contain only index.html (frontend)
+#                or pb_hooks/ + pb_migrations/ (backend). Any *.db file or
+#                pb_data entry in the payload aborts before any change.
+#   <backup-dir> must be a directory previously created by the mechanism
+#                under /opt/upscale-tasks-staging/backups/deploy-*.
+#
+# Mechanism responsibilities (server side, root):
+#   1. Preflight: refuse unless $APP_DIR/pb_data/data.db exists and
+#      $SERVICE is active; never create, delete, replace, move or restore
+#      pb_data/SQLite, in deploy or in rollback.
+#   2. Backup BEFORE any change under
+#      /opt/upscale-tasks-staging/backups/deploy-<timestamp>/ :
+#      current frontend index.html, pb_hooks, pb_migrations, and a
+#      consistent read-only SQLite copy (backup API, mode=ro). Restoring
+#      the database copy is a manual human decision, never automatic.
+#      Print exactly one line: BACKUP_DIR=<path>
+#   3. Backend only: migration compatibility check before installing -
+#      every already-applied migration file must still exist byte-identical
+#      (checksum manifest), new migrations may only be appended in order,
+#      and destructive operations (drop/delete of collections or fields)
+#      abort the deploy. Then install pb_hooks + pb_migrations.
+#   4. Frontend: install index.html atomically (write .new, rename).
+#   5. Restart $SERVICE only for backend deploys; frontend-only deploys
+#      do not restart the backend.
+#   6. Health check http://127.0.0.1:8091/api/health with retries, and
+#      verify the live frontend APP_VERSION matches the staged one.
+#   7. On ANY failure after backup: automatic rollback of code files only
+#      (frontend + pb_hooks + pb_migrations) from the backup, restart if
+#      backend was touched, health check again, exit non-zero.
+#      The database stays untouched in rollback too.
+#   8. Keep the newest 30 deploy backups; remove the staging folder.
+# ---------------------------------------------------------------------------
+
+name: Deploy UpScale Tasks to Hetzner
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type PUBLISH to deploy'
+        required: true
+        type: string
+      deploy_backend:
+        description: 'Also deploy backend pb_hooks + pb_migrations (default: frontend only)'
+        required: true
+        default: false
+        type: boolean
+      backend_confirm:
+        description: 'Backend only: type BACKEND to allow backend deployment'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-upscale-tasks
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (backup, health check, rollback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.HETZNER_SSH_HOST }}
+      SSH_USER: ${{ secrets.HETZNER_SSH_USER }}
+      SSH_PORT: ${{ vars.HETZNER_SSH_PORT || '22' }}
+      # Real installation paths: fixed here and hard-coded again inside the
+      # root-owned mechanism on the server. Not overridable by variables.
+      APP_DIR: /opt/upscale-tasks-staging
+      FRONTEND_DIR: /var/www/upscale-tasks-v6/app
+      SERVICE: upscale-tasks-staging
+      BACKEND_PORT: '8091'
+      HEALTH_URL: https://tasks.upscalegroup.eu/api/health
+      FRONTEND_URL: https://tasks.upscalegroup.eu/app/index.html
+      DEPLOY_BACKEND: ${{ inputs.deploy_backend }}
+      DEPLOY_MECHANISM: /usr/local/sbin/upscale-tasks-deploy
+    steps:
+      - name: Confirm publish
+        run: |
+          if [ "${{ inputs.confirm }}" != "PUBLISH" ]; then
+            echo "::error::Confirmation missing. Re-run and type PUBLISH."
+            exit 1
+          fi
+          if [ "$DEPLOY_BACKEND" = "true" ] && [ "${{ inputs.backend_confirm }}" != "BACKEND" ]; then
+            echo "::error::Backend deployment needs backend_confirm=BACKEND. Frontend-only is the default."
+            exit 1
+          fi
+
+      - name: Check out the exact commit to deploy
+        uses: actions/checkout@v4
+
+      - name: Validate payload and run local tests
+        run: |
+          set -eu
+          test -f index.html
+          grep -o 'APP_VERSION="[^"]*"' index.html | head -1
+          # The payload must never contain a database.
+          if find index.html -name '*.db' -o -name 'pb_data' | grep -q .; then
+            echo "::error::Database file found in deploy payload. Aborting."
+            exit 1
+          fi
+          node scripts/test-sync-6.js
+          node scripts/test-delta-sync.js
+          node scripts/test-back-button.js
+          node scripts/test-notifications.js
+
+      - name: Backend migration compatibility check (backend deploys only)
+        if: inputs.deploy_backend
+        run: |
+          set -eu
+          test -d backend/pb_hooks
+          test -d backend/pb_migrations
+          if find backend/pb_hooks backend/pb_migrations -name '*.db' -o -name 'pb_data' | grep -q .; then
+            echo "::error::Database file found in backend payload. Aborting."
+            exit 1
+          fi
+          # Migrations must be append-only and non-destructive. The server
+          # mechanism re-checks checksums of already-applied migrations and
+          # aborts on any changed/removed file before installing anything.
+          ls backend/pb_migrations
+          if grep -RInE 'deleteCollection|dropTable|DROP TABLE|deleteField|removeField' backend/pb_migrations; then
+            echo "::error::Destructive migration operation found. Backend deploy aborted; review manually."
+            exit 1
+          fi
+          # Migration filenames must sort in strictly increasing numeric order.
+          ls backend/pb_migrations | sed 's/_.*//' | sort -c -n
+          echo "Migration compatibility check OK (server-side checksum check still applies)."
+
+      - name: Set up SSH with mandatory host key verification
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.HETZNER_SSH_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            if [ -z "$(eval echo \$$v)" ]; then
+              echo "::error::Missing required GitHub Secret for $v (host key verification is mandatory, no fallback)."
+              exit 1
+            fi
+          done
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          # Fail fast if the pinned host key does not verify.
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "$SSH_USER@$SSH_HOST" true
+
+      - name: Upload payload to a staging folder (no database, no secrets)
+        run: |
+          set -eu
+          STAGE="/tmp/upscale-deploy-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "STAGE=$STAGE" >> "$GITHUB_ENV"
+          SSH="ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          $SSH "$SSH_USER@$SSH_HOST" "mkdir -p '$STAGE'"
+          rsync -az -e "$SSH" index.html "$SSH_USER@$SSH_HOST:$STAGE/index.html"
+          if [ "$DEPLOY_BACKEND" = "true" ]; then
+            rsync -az -e "$SSH" backend/pb_hooks "$SSH_USER@$SSH_HOST:$STAGE/"
+            rsync -az -e "$SSH" backend/pb_migrations "$SSH_USER@$SSH_HOST:$STAGE/"
+          fi
+
+      - name: Deploy via restricted root-owned mechanism (backup, health, rollback server-side)
+        run: |
+          set -eu
+          set -o pipefail
+          SSH="ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          if [ "$DEPLOY_BACKEND" = "true" ]; then
+            MODE="deploy-backend"
+          else
+            MODE="deploy-frontend"
+          fi
+          # The ONLY privileged call in this workflow: the single restricted
+          # mechanism. No general sudo commands anywhere.
+          $SSH "$SSH_USER@$SSH_HOST" \
+            "sudo -n $DEPLOY_MECHANISM $MODE '$STAGE'" | tee /tmp/deploy.log
+          grep -o 'BACKUP_DIR=[^ ]*' /tmp/deploy.log | tail -1 >> "$GITHUB_ENV" || true
+
+      - name: Verify public health and frontend version
+        id: verify
+        run: |
+          set -eu
+          curl -fsS --max-time 15 "$HEALTH_URL"
+          echo
+          WANT="$(grep -o 'APP_VERSION="[^"]*"' index.html | head -1)"
+          curl -fsS --max-time 15 "$FRONTEND_URL" -o /tmp/live-index.html
+          grep -qF "$WANT" /tmp/live-index.html
+          echo "Public frontend live: $WANT"
+
+      - name: Roll back via restricted mechanism if public verification failed
+        if: failure() && steps.verify.outcome == 'failure' && env.BACKUP_DIR != ''
+        run: |
+          set -eu
+          echo "Public verification failed; rolling back code files from $BACKUP_DIR (database untouched)."
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "$SSH_USER@$SSH_HOST" \
+            "sudo -n $DEPLOY_MECHANISM rollback '$BACKUP_DIR'"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
