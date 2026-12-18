@@ -1455,10 +1455,12 @@ function queueNativeNotifications(){
 }
 const dingAudio=new Audio("ding.mp3");dingAudio.preload="auto";
 function playDing(){if(!SETTINGS.ding)return;try{dingAudio.currentTime=0;dingAudio.play().catch(()=>{})}catch(e){}}
+let __lsTimer=null;
 function save(announce=true,scheduleSync=true){
   localRev++;
-  localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
-  persistLocalDb(true);
+  persistLocalDb(true); /* IndexedDB: μόνο αλλαγμένες εγγραφές, async */
+  clearTimeout(__lsTimer);
+  __lsTimer=setTimeout(()=>{try{localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks))}catch(e){}},800);
   queueNativeNotifications();
   if(scheduleSync&&localStorage.getItem("alex-todo-sync-url")){
     clearTimeout(window.__syncTimer);
@@ -2918,7 +2920,9 @@ function pbConfirmed(){
   try{return JSON.parse(localStorage.getItem("upscale-pb-confirmed")||"null")}catch(e){return null}
 }
 function pbSaveConfirmed(c){
-  localStorage.setItem("upscale-pb-confirmed",JSON.stringify(c));
+  const j=JSON.stringify(c);
+  if(localStorage.getItem("upscale-pb-confirmed")===j)return;
+  localStorage.setItem("upscale-pb-confirmed",j);
   localStorage.setItem("upscale-pb-cursor",String(c.cursor||0));
   localStorage.setItem("upscale-pb-epoch",String(c.epoch||1));
 }
@@ -3418,7 +3422,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="6.0";
+const APP_VERSION="6.1";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
@@ -3487,7 +3491,7 @@ fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now
   }
   function sse(){
     var c=cfg(); if(!c||es||typeof EventSource==="undefined")return;
-    es=new EventSource(c.base+"/api/upscale/events?since=0&msg_since="+cursor+"&token="+encodeURIComponent(c.key));
+    es=new EventSource(c.base+"/api/upscale/events?since="+(Number(localStorage.getItem("upscale-pb-cursor")||0))+"&msg_since="+cursor+"&token="+encodeURIComponent(c.key));
     es.addEventListener("messages",function(ev){try{(JSON.parse(ev.data).messages||[]).forEach(render)}catch(e){}});
     es.onerror=function(){try{es.close()}catch(e){} es=null; setTimeout(sse,15000)};
   }
