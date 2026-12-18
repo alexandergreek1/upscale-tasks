@@ -1211,7 +1211,7 @@ cleanupMyDay();
 const $=id=>document.getElementById(id);
 /* Η toolbar ζει μόνο μέσα στο μενού ⋯, από την αρχή. */
 $("menu").appendChild($("toolbar"));
-$("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync" type="button">Συγχρονισμός</button><button class="ghost" id="menuPush" type="button">Ειδοποιήσεις</button>');
+$("toolbar").insertAdjacentHTML("beforeend",'<button class="ghost" id="menuSync" type="button">Συγχρονισμός</button><button class="ghost" id="menuPush" type="button">Ειδοποιήσεις</button><button class="ghost" id="agentRoomBtn" type="button">💬 Agent Room</button>');
 $("todayLine").textContent=new Date().toLocaleDateString("el-GR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Europe/Athens"});
 function fillLists(){const h=LISTS.map(x=>`<option>${esc(x)}</option>`).join("");$("list").innerHTML=h}
 /* Λίστες που έρχονται από συγχρονισμό (π.χ. νέα λίστα «Υγεία» που
@@ -2911,63 +2911,142 @@ function pbStartSse(base,key){
         if(u&&k&&isPocketBaseSync(u))pbStartSse(pbBase(u),k)},15000)};
   }catch(e){pbEventSource=null}
 }
+/* Επιβεβαιωμένη κατάσταση server στη συσκευή: βάση για field-level diff.
+   Κανονικός sync = μόνο αλλαγμένα πεδία πάνω, μόνο αλλαγές μετά τον
+   server_seq cursor κάτω. Snapshot ΜΟΝΟ πρώτη συσκευή / epoch mismatch. */
+function pbConfirmed(){
+  try{return JSON.parse(localStorage.getItem("upscale-pb-confirmed")||"null")}catch(e){return null}
+}
+function pbSaveConfirmed(c){
+  localStorage.setItem("upscale-pb-confirmed",JSON.stringify(c));
+  localStorage.setItem("upscale-pb-cursor",String(c.cursor||0));
+  localStorage.setItem("upscale-pb-epoch",String(c.epoch||1));
+}
+function pbFieldsOf(t,lid){
+  return {title:t.title,list_id:lid,category:t.category||"",due:t.due||null,
+    reminder_at:t.reminder||null,timezone:t.timezone||"Europe/Athens",sos:!!t.sos,
+    notes:t.notes||"",steps:t.steps||[],repeat:t.repeat||null,
+    my_day_date:t.myDayDate||null,archived:!!t.archived,sort_order:t.order||0};
+}
+function pbDiffFields(next,prev){
+  const out={};
+  for(const k of Object.keys(next))
+    if(JSON.stringify(next[k])!==JSON.stringify(prev?prev[k]:undefined))out[k]=next[k];
+  return out;
+}
+async function pbSnapshotInit(base,headers){
+  const r=await fetch(base+"/api/upscale/snapshot",{headers});
+  if(!r.ok)throw new Error("snapshot "+r.status);
+  const snap=await r.json();
+  const c={epoch:snap.epoch||1,cursor:snap.cursor||0,lists:{},tasks:{}};
+  for(const l of snap.lists||[])c.lists[l.id]={rev:l.rev,name:l.name,deleted:!!l.deleted};
+  for(const t of snap.tasks||[])c.tasks[t.id]={rev:t.rev,done:!!t.done,deleted:!!t.deleted,
+    fields:pbFieldsOf(pbToClient(t,new Map((snap.lists||[]).map(l=>[l.id,l.name]))),t.list_id)};
+  pbSaveConfirmed(c);
+  /* Πρώτη συσκευή: τοπικές εκκρεμείς δεν χάνονται, οι υπόλοιπες
+     αντικαθίστανται από το snapshot μία φορά. */
+  const names=new Map((snap.lists||[]).map(l=>[l.id,l.name]));
+  const remote=(snap.tasks||[]).map(t=>pbToClient(t,names));
+  const pendingLocal=tasks.filter(t=>outboxIds.has(t.id)&&!remote.some(x=>x.id===t.id));
+  tasks=mergeTasks(pendingLocal,remote);
+  normalizeAll();ensureListsFromTasks();
+  localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
+  await persistLocalDb(false);render();
+  return c;
+}
+function pbApplyChanges(c,changes){
+  let affected=0;
+  const names=new Map(Object.entries(c.lists).map(([id,l])=>[id,l.name]));
+  for(const ch of changes||[]){
+    if(ch.entity==="list"){
+      const prev=c.lists[ch.entity_id]||{rev:0};
+      const snap=ch.snapshot||Object.assign({},prev,ch.changed_fields||{});
+      c.lists[ch.entity_id]={rev:ch.rev_after,name:snap.name||prev.name,deleted:!!ch.deleted_after};
+      names.set(ch.entity_id,c.lists[ch.entity_id].name);affected++;continue;
+    }
+    if(ch.entity!=="task")continue;
+    const prev=c.tasks[ch.entity_id];
+    let fields;
+    if(ch.snapshot)fields=pbFieldsOf(pbToClient(ch.snapshot,names),ch.snapshot.list_id);
+    else fields=Object.assign({},prev?prev.fields:{},ch.changed_fields||{});
+    const done=ch.changed_fields&&ch.changed_fields.done!==undefined?!!ch.changed_fields.done
+      :(ch.snapshot?!!ch.snapshot.done:(prev?prev.done:false));
+    c.tasks[ch.entity_id]={rev:ch.rev_after,done,deleted:!!ch.deleted_after,fields};
+    /* UI/IndexedDB: μόνο η επηρεασμένη εγγραφή, και ποτέ πάνω από
+       εκκρεμή τοπική αλλαγή που δεν επιβεβαιώθηκε ακόμα. */
+    if(!outboxIds.has(ch.entity_id)){
+      const client=pbToClient(Object.assign({id:ch.entity_id,rev:ch.rev_after,done,
+        deleted:!!ch.deleted_after},fields,
+        {reminder_at:fields.reminder_at,my_day_date:fields.my_day_date,sort_order:fields.sort_order}),names);
+      const i=tasks.findIndex(t=>t.id===ch.entity_id);
+      if(i>=0)tasks[i]=Object.assign({},tasks[i],client);else tasks.push(client);
+    }
+    affected++;
+  }
+  return affected;
+}
 async function pbSync(url,key){
   const base=pbBase(url);
   const headers={"Content-Type":"application/json","X-UpScale-Token":key};
-  const snapRes=await fetch(base+"/api/upscale/snapshot",{headers});
-  if(!snapRes.ok)throw new Error("snapshot "+snapRes.status);
-  const snap=await snapRes.json();
-  const listNames=new Map((snap.lists||[]).map(l=>[l.id,l.name]));
-  const revOf=new Map([...(snap.tasks||[]),...(snap.lists||[])].map(x=>[x.id,x.rev]));
-  const ops=[];
+  let c=pbConfirmed();
+  if(!c||!c.tasks)c=await pbSnapshotInit(base,headers);
   const pending=selectDeltaChanges(tasks,outboxIds);
-  const neededLists=new Set(pending.map(t=>t.list||"Εργασίες"));
-  for(const name of neededLists){
-    const lid=await pbListId(name);
-    if(!revOf.has(lid))ops.push({opId:newOpId(),kind:"create",entity:"list",entityId:lid,baseRev:0,fields:{name}});
-    listNames.set(lid,name);
-  }
-  const sent=[];
+  const ops=[],sent=[];
   for(const t of pending){
     const lid=await pbListId(t.list||"Εργασίες");
-    const fields={title:t.title,list_id:lid,category:t.category||"",due:t.due||null,
-      reminder_at:t.reminder||null,timezone:t.timezone||"Europe/Athens",sos:!!t.sos,
-      notes:t.notes||"",steps:t.steps||[],repeat:t.repeat||null,
-      my_day_date:t.myDayDate||null,archived:!!t.archived,sort_order:t.order||0};
-    const exists=revOf.has(t.id);
-    ops.push({opId:outboxOps.get(t.id)||newOpId(),kind:exists?"update":"create",
-      entity:"task",entityId:t.id,baseRev:exists?revOf.get(t.id):0,fields});
-    sent.push(t);
-    if(t.done&&!(snap.tasks||[]).find(x=>x.id===t.id&&x.done))
-      ops.push({opId:newOpId(),kind:"complete",suppressOccurrence:true,entity:"task",entityId:t.id,baseRev:(revOf.get(t.id)||0)+1,fields:{}});
-    if(t.deleted&&!(snap.tasks||[]).find(x=>x.id===t.id&&x.deleted))
-      ops.push({opId:newOpId(),kind:"delete",entity:"task",entityId:t.id,baseRev:(revOf.get(t.id)||0)+1,fields:{}});
+    if(!c.lists[lid]){
+      ops.push({opId:newOpId(),kind:"create",entity:"list",entityId:lid,baseRev:0,
+        fields:{name:t.list||"Εργασίες"}});
+      c.lists[lid]={rev:0,name:t.list||"Εργασίες",deleted:false};
+    }
+    const prev=c.tasks[t.id];
+    const fields=pbFieldsOf(t,lid);
+    const diff=prev?pbDiffFields(fields,prev.fields):fields;
+    let baseRev=prev?prev.rev:0, sentOp=false;
+    if(!prev||Object.keys(diff).length){
+      ops.push({opId:outboxOps.get(t.id)||newOpId(),kind:prev?"update":"create",
+        entity:"task",entityId:t.id,baseRev,fields:diff});
+      baseRev++;sentOp=true;
+    }
+    if(t.done&&!(prev&&prev.done)){
+      ops.push({opId:newOpId(),kind:"complete",suppressOccurrence:true,entity:"task",
+        entityId:t.id,baseRev,fields:{}});baseRev++;sentOp=true;
+    }
+    if(t.deleted&&!(prev&&prev.deleted)){
+      ops.push({opId:newOpId(),kind:"delete",entity:"task",entityId:t.id,baseRev,fields:{}});
+      sentOp=true;
+    }
+    if(sentOp)sent.push(t);
+    else{outboxIds.delete(t.id);outboxOps.delete(t.id)} /* καμία πραγματική αλλαγή */
   }
-  let cursor=Number(localStorage.getItem("upscale-pb-cursor")||0);
-  const ackedIds=[];
-  for(let i=0;i<ops.length;i+=50){
+  /* Ένα αίτημα ανά batch: ops πάνω (μόνο αλλαγμένα πεδία) και changes
+     κάτω μόνο μετά τον cursor. Χωρίς αλλαγές: ops=[] και changes=[]. */
+  const ackedIds=[];let affected=0;
+  const batches=ops.length?ops:[];
+  for(let i=0;i<Math.max(1,batches.length);i+=50){
     const r=await fetch(base+"/api/upscale/sync",{method:"POST",headers,
-      body:JSON.stringify({epoch:snap.epoch||1,cursor,ops:ops.slice(i,i+50)})});
+      body:JSON.stringify({epoch:c.epoch,cursor:c.cursor,ops:batches.slice(i,i+50)})});
+    if(r.status===409){ /* epoch άλλαξε: ανάκτηση με snapshot μία φορά */
+      c=await pbSnapshotInit(base,headers);return pbSync(url,key);
+    }
     if(!r.ok)throw new Error("sync "+r.status);
-    const data=await r.json(); cursor=data.cursor;
+    const data=await r.json();
     for(const a of data.acked||[])ackedIds.push(a.opId);
     if((data.rejected||[]).length)console.warn("pb rejected",data.rejected);
+    affected+=pbApplyChanges(c,data.changes||[]);
+    c.cursor=Math.max(c.cursor||0,data.cursor||0);
+    if(!ops.length)break;
   }
-  const pull=await fetch(base+"/api/upscale/changes?epoch="+(snap.epoch||1)+"&since="+cursor,{headers});
-  if(pull.ok){const d=await pull.json();cursor=d.cursor}
-  localStorage.setItem("upscale-pb-cursor",String(cursor));
-  // Refresh local from server snapshot, but never drop unacked pending.
-  const snap2=await (await fetch(base+"/api/upscale/snapshot",{headers})).json();
-  const names2=new Map((snap2.lists||[]).map(l=>[l.id,l.name]));
-  const remote=(snap2.tasks||[]).map(t=>pbToClient(t,names2));
   const ackedSet=new Set(ackedIds);
-  const stillPending=sent.filter(t=>!ackedSet.has(outboxOps.get(t.id)));
-  tasks=mergeTasks(stillPending.concat(tasks.filter(t=>!remote.some(r=>r.id===t.id)&&outboxIds.has(t.id))),remote);
-  normalizeAll();ensureListsFromTasks();
-  for(const t of sent)if(ackedSet.has(outboxOps.get(t.id))){outboxIds.delete(t.id);outboxOps.delete(t.id)}
-  localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
-  await persistLocalDb(true);
-  render();
+  for(const t of sent)if(ackedSet.has(outboxOps.get(t.id))){
+    outboxIds.delete(t.id);outboxOps.delete(t.id);
+  }
+  pbSaveConfirmed(c);
+  if(affected){
+    normalizeAll();ensureListsFromTasks();
+    localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
+    await persistLocalDb(false);render();
+  }
   pbStartSse(base,key);
   return true;
 }
@@ -3339,7 +3418,7 @@ try{
   });
 }catch(e){}
 
-const APP_VERSION="5.7";
+const APP_VERSION="6.0";
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
  .then(r=>r.json()).then(v=>{
@@ -3352,8 +3431,7 @@ fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now
  }).catch(()=>{});
 </script>
 
-<!-- ===== Agent Room (6.0) ===== -->
-<button id="agentRoomBtn" type="button" style="position:fixed;right:16px;bottom:96px;z-index:9998;background:#0f766e;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer">💬 Agent Room</button>
+<!-- ===== Agent Room (6.0): ανοίγει από το μενού ⋯ πάνω δεξιά, όχι floating ===== -->
 <div id="agentRoom" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55)">
  <div style="position:absolute;right:0;top:0;bottom:0;width:min(440px,100vw);background:#1f1f1f;color:#eee;display:flex;flex-direction:column">
   <div style="display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #333">
@@ -3373,7 +3451,8 @@ fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now
 </div>
 <script>
 (function(){
-  var cursor=Number(localStorage.getItem("upscale-ar-cursor")||0), seen={}, es=null;
+  var cursor=Number(localStorage.getItem("upscale-ar-cursor")||0), seen={}, es=null, cache=[];
+  try{cache=JSON.parse(localStorage.getItem("upscale-ar-cache")||"[]")}catch(e){cache=[]}
   function cfg(){var u=localStorage.getItem("alex-todo-sync-url"),k=localStorage.getItem("alex-todo-sync-key");
     if(!u||!k||!/tasks\.upscalegroup\.eu|\/api\/upscale/.test(u))return null;
     var base; try{base=new URL(u).origin}catch(e){base=u.replace(/\/api\/upscale.*$/,"").replace(/\/$/,"")}
@@ -3393,12 +3472,15 @@ fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now
       esc(new Date(m.created_at).toLocaleString("el-GR"))+'</div><div>'+md(m.body_md)+"</div>";
     box.appendChild(d); box.scrollTop=box.scrollHeight;
     if(m.seq>cursor){cursor=m.seq;localStorage.setItem("upscale-ar-cursor",String(cursor))}
+    if(!cache.some(function(x){return x.id===m.id})){cache.push(m);cache=cache.slice(-200);
+      try{localStorage.setItem("upscale-ar-cache",JSON.stringify(cache))}catch(e){}}
   }
   async function pull(){
     var c=cfg(), box=document.getElementById("arMsgs");
     if(!c){box.innerHTML='<div style="opacity:.8">Σύνδεσε πρώτα το UpScale Tasks 6.0 (tasks.upscalegroup.eu) από τον Συγχρονισμό.</div>';return}
     try{
-      var r=await fetch(c.base+"/api/upscale/messages?since=0&thread_id=main",{headers:{"X-UpScale-Token":c.key}});
+      cache.forEach(render);
+      var r=await fetch(c.base+"/api/upscale/messages?since="+cursor+"&thread_id=main",{headers:{"X-UpScale-Token":c.key}});
       if(!r.ok)throw new Error(r.status);
       var d=await r.json(); (d.messages||[]).forEach(render);
     }catch(e){box.innerHTML='<div style="opacity:.8">Δεν φορτώθηκαν τα μηνύματα ('+esc(e.message)+"). Έλεγξε σύνδεση/token με messages scopes.</div>"}
@@ -3410,6 +3492,7 @@ fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now
     es.onerror=function(){try{es.close()}catch(e){} es=null; setTimeout(sse,15000)};
   }
   document.getElementById("agentRoomBtn").onclick=function(){
+    var m=document.getElementById("menu"); if(m)m.hidden=true;
     document.getElementById("agentRoom").style.display="block"; pull(); sse();};
   document.getElementById("arClose").onclick=function(){
     document.getElementById("agentRoom").style.display="none";};
