@@ -1,9 +1,9 @@
-// Two-client delta simulation (6.7): PC creates tasks, mobile downloads
+// Two-client delta simulation (6.8): PC creates tasks, mobile downloads
 // ALL changes only (drain >500), no-change = zero records, heal of
 // confirmed-but-missing tasks, complete ack clears outbox.
 const fs=require("fs"),assert=require("assert");
 const html=fs.readFileSync(__dirname+"/../index.html","utf8");
-for(const m of ['APP_VERSION="6.7"',"server_cursor","baseOpId+\":complete\"","got<500","Heal:"])
+for(const m of ['APP_VERSION="6.8"',"server_cursor","baseOpId+\":complete\"","got<500","Heal:"])
   assert(html.includes(m),"missing "+m);
 
 // Extract real client sync functions and run them with stubs.

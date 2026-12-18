@@ -1,7 +1,7 @@
 const fs=require('fs');
 const s=fs.readFileSync(__dirname+'/../index.html','utf8');
 const must=[
- 'APP_VERSION="6.7"',
+ 'APP_VERSION="6.8"',
  // mobile: contextmenu swallowed, no popup
  'if(window.matchMedia("(max-width:820px)").matches)return;',
  // desktop right-click menu kept
