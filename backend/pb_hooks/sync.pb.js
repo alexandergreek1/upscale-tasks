@@ -34,3 +34,9 @@ routerAdd("POST", "/api/upscale/messages/{uuid}/claim", (e) => {
 routerAdd("POST", "/api/upscale/messages/{uuid}/processed", (e) => {
   return require(__hooks + "/upscale.js").handleMessageProcessed(e);
 });
+routerAdd("POST", "/api/upscale/pairing/create", (e) => {
+  return require(__hooks + "/upscale.js").handlePairingCreate(e);
+});
+routerAdd("POST", "/api/upscale/pairing/redeem", (e) => {
+  return require(__hooks + "/upscale.js").handlePairingRedeem(e);
+});
