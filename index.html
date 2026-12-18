@@ -970,6 +970,20 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
 <dialog id="syncDialog">
   <h2>Συγχρονισμός κινητού και υπολογιστή</h2>
   <p>Κοινές δουλειές σε κινητό, υπολογιστή και agents: σύνδεση με τη νέα βάση <strong>tasks.upscalegroup.eu</strong>. Η παλιά σύνδεση Google Sheet δεν ισχύει πια.</p>
+  <div id="pairBox" style="border:1px solid #8884;border-radius:12px;padding:12px;margin:10px 0">
+    <strong>Εύκολη σύνδεση κινητού 💖</strong>
+    <p><small>Στον υπολογιστή που είναι ήδη συνδεδεμένος πάτα «Κωδικός για κινητό». Στο κινητό βάλε τον κωδικό εδώ. Ισχύει 10 λεπτά, μία φορά. Δεν γράφεις κανένα κλειδί.</small></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="ghost" id="pairCreate" type="button">Κωδικός για κινητό</button>
+      <strong id="pairCodeOut" style="font-size:26px;letter-spacing:3px"></strong>
+    </div>
+    <p><small id="pairLinkOut" style="word-break:break-all"></small></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="pairCodeIn" placeholder="ΚΩΔΙΚΟΣ" autocomplete="one-time-code" autocapitalize="characters"
+        style="flex:1;min-width:140px;font-size:20px;letter-spacing:3px;text-transform:uppercase">
+      <button id="pairRedeem" type="button">Σύνδεση με κωδικό</button>
+    </div>
+  </div>
   <label>Διεύθυνση σύνδεσης <small>Τη βάζουμε μαζί, μία φορά σε κάθε συσκευή.</small>
     <input id="syncUrl" placeholder="https://tasks.upscalegroup.eu">
   </label>
@@ -2334,7 +2348,7 @@ async function autoFindSyncFile(){
   return false;
 }
 $("syncBtn").onclick=()=>{
-  $("syncUrl").value=localStorage.getItem("alex-todo-sync-url")||"";
+  $("syncUrl").value=localStorage.getItem("alex-todo-sync-url")||"https://tasks.upscalegroup.eu";
   $("syncKey").value=localStorage.getItem("alex-todo-sync-key")||"";
   $("syncDialog").showModal();
 };
@@ -2372,6 +2386,45 @@ $("saveSync").onclick=async()=>{
   const ok=await autoSync(true);
   $("status").textContent=ok?"Έγινε συγχρονισμός. 💖":"Δεν έγινε ο συγχρονισμός. Οι δουλειές σου είναι ασφαλείς εδώ.";
   $("syncDialog").close();
+};
+/* Pairing 7.0: μία κίνηση, χωρίς χειροκίνητο κλειδί. Ο κωδικός ισχύει
+   10 λεπτά/μία φορά, το κινητό παίρνει δικό του token από τον server.
+   Μετά τη σύνδεση τρέχει ο ίδιος συγχρονισμός με διάσωση τοπικών. */
+const PB_DEFAULT_URL="https://tasks.upscalegroup.eu";
+async function redeemPairing(code){
+  code=String(code||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code.length!==8){alert("Βάλε τον 8ψήφιο κωδικό από τον υπολογιστή.");return false}
+  $("status").textContent="Συνδέω το κινητό… 💖";
+  try{
+    const r=await fetch(PB_DEFAULT_URL+"/api/upscale/pairing/redeem",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({code,device_name:navigator.userAgent.includes("Android")?"Κινητό":"Συσκευή"})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.token)throw new Error(d.error||r.status);
+    saveSyncCreds(d.url||PB_DEFAULT_URL,d.token);
+    const ok=await autoSync(true);
+    $("status").textContent=ok?"Συνδέθηκε! Συγχρονίστηκε. 💖":"Συνδέθηκε, ο συγχρονισμός θα ξαναδοκιμάσει. 💖";
+    try{$("syncDialog").close()}catch(_){}
+    return true;
+  }catch(e){
+    $("status").textContent="Ο κωδικός έληξε ή χρησιμοποιήθηκε. Βγάλε νέο από τον υπολογιστή.";
+    return false;
+  }
+}
+$("pairRedeem").onclick=()=>redeemPairing($("pairCodeIn").value);
+$("pairCreate").onclick=async()=>{
+  const url=localStorage.getItem("alex-todo-sync-url")||"",key=localStorage.getItem("alex-todo-sync-key")||"";
+  if(!url.includes("tasks.upscalegroup.eu")||!key){alert("Αυτή η συσκευή δεν είναι ακόμα συνδεδεμένη στη νέα βάση. Άνοιξε την εφαρμογή στον υπολογιστή σου και πάτα εκεί «Κωδικός για κινητό».");return}
+  $("pairCodeOut").textContent="…";
+  try{
+    const r=await fetch(PB_DEFAULT_URL+"/api/upscale/pairing/create",{method:"POST",
+      headers:{"Content-Type":"application/json","X-UpScale-Token":key},body:"{}"});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.code)throw new Error(d.error||r.status);
+    $("pairCodeOut").textContent=d.code;
+    $("pairLinkOut").textContent="Ή άνοιξε στο κινητό: "+d.pair_url+" (ισχύει 10 λεπτά)";
+    try{await navigator.clipboard.writeText(d.code)}catch(_){}
+  }catch(e){$("pairCodeOut").textContent="";alert("Δεν βγήκε κωδικός. Έλεγξε τη σύνδεση και ξαναπάτα.")}
 };
 $("sortMode").onchange=render;
 $("fab").onclick=()=>{const f=$("addForm");f.classList.toggle("open");
@@ -3275,6 +3328,11 @@ if(location.hash.startsWith("#sync=")){
   }catch(e){}
   history.replaceState(null,"",location.pathname+location.search);
 }
+if(location.hash.startsWith("#pair=")){
+  const pairCode=decodeURIComponent(location.hash.slice(6));
+  history.replaceState(null,"",location.pathname+location.search);
+  setTimeout(()=>redeemPairing(pairCode),600);
+}
 idbInitPromise=initLocalDb();
 window.addEventListener("pagehide",()=>{persistLocalDb(true)});
 (async()=>{await idbInitPromise;await autoFindSyncFile();autoSync();fetchFlaggedMail()})();
@@ -3653,7 +3711,7 @@ try{
 }catch(e){}
 backLog("back handlers installed plugin="+hasNativeBack);
 
-const APP_VERSION="6.9";
+const APP_VERSION="7.0";
 try{$("appVersionLine").textContent="Έκδοση "+APP_VERSION}catch(e){}
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
