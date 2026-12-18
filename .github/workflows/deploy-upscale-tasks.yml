@@ -1,0 +1,278 @@
+# Manual production deployment of UpScale Tasks to the Hetzner server.
+#
+# Safety contract:
+# - Runs ONLY when a human starts it (workflow_dispatch). Never on push.
+# - Deploys ONLY index.html (frontend) and backend/pb_hooks + backend/pb_migrations.
+# - NEVER deletes, replaces, moves or restores pb_data / the SQLite database.
+#   A consistent read-only SQLite backup is taken before any change; restoring
+#   it is a manual human decision, never automatic.
+# - Backup first, health checks after, automatic rollback of code files
+#   (frontend + hooks + migrations) and service restart on any failure.
+# - Zero added cost: one short ubuntu-latest job, manual runs only,
+#   well inside the GitHub Actions free tier for a public repository.
+#
+# Required GitHub Secrets (Settings > Secrets and variables > Actions):
+#   HETZNER_SSH_HOST         e.g. 62.238.24.247 or tasks.upscalegroup.eu
+#   HETZNER_SSH_USER         restricted deployment user, e.g. jessica-deploy (NOT root)
+#   HETZNER_SSH_PRIVATE_KEY  private key of a SEPARATE deployment key pair
+#   HETZNER_SSH_KNOWN_HOSTS  output of: ssh-keyscan -H <host>   (recommended)
+# Optional GitHub Variables (defaults shown):
+#   HETZNER_SSH_PORT         22
+#   DEPLOY_APP_DIR           /opt/upscale-tasks
+#   DEPLOY_FRONTEND_DIR      /opt/upscale-tasks/app
+#   DEPLOY_SERVICE           upscale-tasks
+#   DEPLOY_HEALTH_URL        https://tasks.upscalegroup.eu/api/health
+#   DEPLOY_FRONTEND_URL      https://tasks.upscalegroup.eu/app/index.html
+#
+# The deployment user needs passwordless sudo ONLY for the commands this
+# workflow runs remotely (mkdir/cp/rsync/install/mv/rm under the app dir and
+# `systemctl restart upscale-tasks`), or equivalent ACLs. No root login.
+
+name: Deploy UpScale Tasks to Hetzner
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type PUBLISH to deploy to production'
+        required: true
+        type: string
+      deploy_frontend:
+        description: 'Deploy frontend index.html'
+        required: true
+        default: true
+        type: boolean
+      deploy_backend:
+        description: 'Deploy backend pb_hooks + pb_migrations'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-upscale-tasks-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (backup, health check, rollback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.HETZNER_SSH_HOST }}
+      SSH_USER: ${{ secrets.HETZNER_SSH_USER }}
+      SSH_PORT: ${{ vars.HETZNER_SSH_PORT || '22' }}
+      APP_DIR: ${{ vars.DEPLOY_APP_DIR || '/opt/upscale-tasks' }}
+      FRONTEND_DIR: ${{ vars.DEPLOY_FRONTEND_DIR || '/opt/upscale-tasks/app' }}
+      SERVICE: ${{ vars.DEPLOY_SERVICE || 'upscale-tasks' }}
+      HEALTH_URL: ${{ vars.DEPLOY_HEALTH_URL || 'https://tasks.upscalegroup.eu/api/health' }}
+      FRONTEND_URL: ${{ vars.DEPLOY_FRONTEND_URL || 'https://tasks.upscalegroup.eu/app/index.html' }}
+      DEPLOY_FRONTEND: ${{ inputs.deploy_frontend }}
+      DEPLOY_BACKEND: ${{ inputs.deploy_backend }}
+    steps:
+      - name: Confirm production publish
+        run: |
+          if [ "${{ inputs.confirm }}" != "PUBLISH" ]; then
+            echo "::error::Confirmation missing. Re-run and type PUBLISH."
+            exit 1
+          fi
+
+      - name: Check out the exact commit to deploy
+        uses: actions/checkout@v4
+
+      - name: Validate payload and run local tests
+        run: |
+          set -eu
+          test -f index.html
+          test -d backend/pb_hooks
+          test -d backend/pb_migrations
+          # The payload must never contain a database.
+          if find index.html backend/pb_hooks backend/pb_migrations -name '*.db' -o -name 'pb_data' | grep -q .; then
+            echo "::error::Database file found in deploy payload. Aborting."
+            exit 1
+          fi
+          grep -o 'APP_VERSION="[^"]*"' index.html | head -1
+          node scripts/test-sync-6.js
+          node scripts/test-delta-sync.js
+          node scripts/test-back-button.js
+          node scripts/test-notifications.js
+
+      - name: Set up SSH with the deployment key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.HETZNER_SSH_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY; do
+            if [ -z "$(eval echo \$$v)" ]; then
+              echo "::error::Missing required GitHub Secret for $v"
+              exit 1
+            fi
+          done
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::HETZNER_SSH_KNOWN_HOSTS not set; trusting host key on first use."
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload payload to a staging folder (no database, no secrets)
+        run: |
+          set -eu
+          STAGE="/tmp/upscale-deploy-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "STAGE=$STAGE" >> "$GITHUB_ENV"
+          SSH="ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes"
+          $SSH "$SSH_USER@$SSH_HOST" "mkdir -p '$STAGE/pb_hooks' '$STAGE/pb_migrations'"
+          rsync -az -e "$SSH" index.html "$SSH_USER@$SSH_HOST:$STAGE/index.html"
+          rsync -az -e "$SSH" backend/pb_hooks/ "$SSH_USER@$SSH_HOST:$STAGE/pb_hooks/"
+          rsync -az -e "$SSH" backend/pb_migrations/ "$SSH_USER@$SSH_HOST:$STAGE/pb_migrations/"
+
+      - name: Backup, deploy, health-check, rollback on failure
+        run: |
+          set -eu
+          set -o pipefail
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes \
+            "$SSH_USER@$SSH_HOST" \
+            "bash -s -- '$APP_DIR' '$FRONTEND_DIR' '$SERVICE' '$STAGE' '$DEPLOY_FRONTEND' '$DEPLOY_BACKEND'" <<'REMOTE' | tee /tmp/deploy.log
+          set -u
+          APP_DIR="$1"; FRONTEND_DIR="$2"; SERVICE="$3"; STAGE="$4"
+          DEPLOY_FRONTEND="$5"; DEPLOY_BACKEND="$6"
+          STAMP="$(date +%Y%m%d-%H%M%S)"
+          BACKUP="$APP_DIR/backups/deploy-$STAMP"
+
+          fail() { echo "DEPLOY FAILED: $1" >&2; }
+
+          # ---- Preflight: production must already exist. Never create/replace pb_data.
+          if [ ! -d "$APP_DIR/pb_data" ] || [ ! -f "$APP_DIR/pb_data/data.db" ]; then
+            fail "pb_data/data.db not found under $APP_DIR; refusing to deploy."
+            exit 1
+          fi
+          if [ "$DEPLOY_FRONTEND" = "true" ] && [ ! -d "$FRONTEND_DIR" ]; then
+            fail "Frontend dir $FRONTEND_DIR not found; set DEPLOY_FRONTEND_DIR variable."
+            exit 1
+          fi
+          systemctl is-active "$SERVICE" >/dev/null || { fail "Service $SERVICE is not active before deploy."; exit 1; }
+          df -h "$APP_DIR" | tail -1
+
+          # ---- Backup BEFORE any change: code files + consistent SQLite copy (read-only).
+          sudo -n mkdir -p "$BACKUP"
+          [ -d "$APP_DIR/pb_hooks" ]      && sudo -n cp -a "$APP_DIR/pb_hooks"      "$BACKUP/pb_hooks"
+          [ -d "$APP_DIR/pb_migrations" ] && sudo -n cp -a "$APP_DIR/pb_migrations" "$BACKUP/pb_migrations"
+          [ -f "$FRONTEND_DIR/index.html" ] && sudo -n cp -a "$FRONTEND_DIR/index.html" "$BACKUP/index.html"
+          if ! sudo -n python3 - "$APP_DIR/pb_data/data.db" "$BACKUP/data.db" <<'PYEOF'
+          import sqlite3, sys
+          src = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True)
+          dst = sqlite3.connect(sys.argv[2])
+          src.backup(dst)
+          dst.close(); src.close()
+          print("sqlite backup ok")
+          PYEOF
+          then
+            fail "SQLite backup failed; nothing was changed."
+            exit 1
+          fi
+          echo "Backup: $BACKUP"
+
+          health() {
+            i=0
+            while [ $i -lt 15 ]; do
+              if curl -fsS --max-time 5 http://127.0.0.1:8090/api/health >/dev/null 2>&1; then
+                return 0
+              fi
+              i=$((i+1)); sleep 2
+            done
+            return 1
+          }
+
+          rollback() {
+            echo "Rolling back code files from $BACKUP (database untouched)..."
+            [ -d "$BACKUP/pb_hooks" ]      && sudo -n rsync -a --delete "$BACKUP/pb_hooks/"      "$APP_DIR/pb_hooks/"
+            [ -d "$BACKUP/pb_migrations" ] && sudo -n rsync -a --delete "$BACKUP/pb_migrations/" "$APP_DIR/pb_migrations/"
+            [ -f "$BACKUP/index.html" ]    && sudo -n install -m 644 "$BACKUP/index.html" "$FRONTEND_DIR/index.html"
+            sudo -n systemctl restart "$SERVICE" || true
+            if health; then echo "Rollback health check OK."; else echo "Rollback health check FAILED; manual check needed." >&2; fi
+          }
+
+          # ---- Deploy code files only. pb_data is never written by this script.
+          if [ "$DEPLOY_BACKEND" = "true" ]; then
+            sudo -n mkdir -p "$APP_DIR/pb_hooks" "$APP_DIR/pb_migrations"
+            sudo -n rsync -a --delete "$STAGE/pb_hooks/"      "$APP_DIR/pb_hooks/"      || { fail "pb_hooks deploy"; rollback; exit 1; }
+            sudo -n rsync -a --delete "$STAGE/pb_migrations/" "$APP_DIR/pb_migrations/" || { fail "pb_migrations deploy"; rollback; exit 1; }
+          fi
+          if [ "$DEPLOY_FRONTEND" = "true" ]; then
+            sudo -n install -m 644 "$STAGE/index.html" "$FRONTEND_DIR/index.html.new" || { fail "frontend upload"; rollback; exit 1; }
+            sudo -n mv "$FRONTEND_DIR/index.html.new" "$FRONTEND_DIR/index.html"     || { fail "frontend install"; rollback; exit 1; }
+          fi
+
+          # ---- Restart backend and verify.
+          sudo -n systemctl restart "$SERVICE" || { fail "service restart"; rollback; exit 1; }
+          if ! health; then
+            fail "local health check http://127.0.0.1:8090/api/health"
+            rollback
+            exit 1
+          fi
+          if [ "$DEPLOY_FRONTEND" = "true" ]; then
+            WANT="$(grep -o 'APP_VERSION="[^"]*"' "$STAGE/index.html" | head -1)"
+            if ! grep -qF "$WANT" "$FRONTEND_DIR/index.html"; then
+              fail "frontend version check ($WANT not live in $FRONTEND_DIR/index.html)"
+              rollback
+              exit 1
+            fi
+            echo "Frontend live: $WANT"
+          fi
+
+          # ---- Housekeeping: keep the newest 30 deploy backups, drop staging.
+          ls -1dt "$APP_DIR"/backups/deploy-* 2>/dev/null | tail -n +31 | while read -r old; do
+            sudo -n rm -rf "$old"
+          done
+          rm -rf "$STAGE"
+          echo "DEPLOY OK backup=$BACKUP"
+          REMOTE
+          grep -o 'backup=[^ ]*' /tmp/deploy.log | tail -1 | sed 's/^backup=/BACKUP_DIR=/' >> "$GITHUB_ENV"
+
+      - name: Verify public health and frontend version
+        id: verify
+        run: |
+          set -eu
+          curl -fsS --max-time 15 "$HEALTH_URL"
+          echo
+          if [ "$DEPLOY_FRONTEND" = "true" ]; then
+            WANT="$(grep -o 'APP_VERSION="[^"]*"' index.html | head -1)"
+            curl -fsS --max-time 15 "$FRONTEND_URL" -o /tmp/live-index.html
+            grep -qF "$WANT" /tmp/live-index.html
+            echo "Public frontend live: $WANT"
+          fi
+
+      - name: Roll back if public verification failed
+        if: failure() && steps.verify.outcome == 'failure' && env.BACKUP_DIR != ''
+        run: |
+          set -eu
+          echo "Public verification failed; rolling back code files from $BACKUP_DIR (database untouched)."
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes \
+            "$SSH_USER@$SSH_HOST" \
+            "bash -s -- '$APP_DIR' '$FRONTEND_DIR' '$SERVICE' '$BACKUP_DIR'" <<'REMOTE'
+          set -u
+          APP_DIR="$1"; FRONTEND_DIR="$2"; SERVICE="$3"; BACKUP="$4"
+          [ -d "$BACKUP/pb_hooks" ]      && sudo -n rsync -a --delete "$BACKUP/pb_hooks/"      "$APP_DIR/pb_hooks/"
+          [ -d "$BACKUP/pb_migrations" ] && sudo -n rsync -a --delete "$BACKUP/pb_migrations/" "$APP_DIR/pb_migrations/"
+          [ -f "$BACKUP/index.html" ]    && sudo -n install -m 644 "$BACKUP/index.html" "$FRONTEND_DIR/index.html"
+          sudo -n systemctl restart "$SERVICE"
+          i=0
+          while [ $i -lt 15 ]; do
+            curl -fsS --max-time 5 http://127.0.0.1:8090/api/health >/dev/null 2>&1 && { echo "Rollback health check OK."; exit 0; }
+            i=$((i+1)); sleep 2
+          done
+          echo "Rollback health check FAILED; manual check needed." >&2
+          exit 1
+          REMOTE
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
