@@ -825,7 +825,7 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
     <button id="homeSync" type="button" style="display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 12px;background:#e8efff;color:#2563eb;border:0;border-radius:10px;font-size:17px;font-weight:700;text-align:left">🔄 Συγχρονισμός</button>
     <div id="syncStatus"><span class="dot"></span><span id="syncStatusText">Συγχρονισμός…</span></div>
-    <div id="appVersionLine">Έκδοση 6.6</div>
+    <div id="appVersionLine">Έκδοση 6.7</div>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
@@ -2299,6 +2299,11 @@ function saveSyncCreds(url,key){
     localStorage.removeItem("upscale-sync-cursor");
     localStorage.removeItem("upscale-last-full-sync");
     localStorage.removeItem("upscale-delta-unsupported-at");
+    /* 6.7: παλιό confirmed/cursor άλλης βάσης μπλόκαρε downloads
+       (cursor μπροστά από τον server = καμία αλλαγή δεν κατέβαινε). */
+    localStorage.removeItem("upscale-pb-confirmed");
+    localStorage.removeItem("upscale-pb-cursor");
+    localStorage.removeItem("upscale-pb-epoch");
   }
   localStorage.setItem("alex-todo-sync-url",url);localStorage.setItem("alex-todo-sync-key",key);
   persistSyncFile(url,key);
@@ -2933,13 +2938,14 @@ function pbSaveConfirmed(c){
 function pbFieldsOf(t,lid){
   return {title:t.title,list_id:lid,category:t.category||"",due:t.due||null,
     reminder_at:t.reminder||null,timezone:t.timezone||"Europe/Athens",sos:!!t.sos,
-    notes:t.notes||"",steps:t.steps||[],repeat:t.repeat||null,
+    notes:t.notes||"",steps:(t.steps||[]).map((st,i)=>({id:st.id||("step-"+i+"-"+String(st.text||"").length),text:st.text||"",done:!!st.done})),repeat:t.repeat||null,
     my_day_date:t.myDayDate||null,archived:!!t.archived,sort_order:t.order||0};
 }
+function pbNormVal(v){return v===undefined||v===""?null:v}
 function pbDiffFields(next,prev){
   const out={};
   for(const k of Object.keys(next))
-    if(JSON.stringify(next[k])!==JSON.stringify(prev?prev[k]:undefined))out[k]=next[k];
+    if(JSON.stringify(pbNormVal(next[k]))!==JSON.stringify(pbNormVal(prev?prev[k]:undefined)))out[k]=next[k];
   return out;
 }
 async function pbSnapshotInit(base,headers){
@@ -2980,26 +2986,43 @@ function pbApplyChanges(c,changes){
     const done=ch.changed_fields&&ch.changed_fields.done!==undefined?!!ch.changed_fields.done
       :(ch.snapshot?!!ch.snapshot.done:(prev?prev.done:false));
     c.tasks[ch.entity_id]={rev:ch.rev_after,done,deleted:!!ch.deleted_after,fields};
-    /* UI/IndexedDB: μόνο η επηρεασμένη εγγραφή, και ποτέ πάνω από
-       εκκρεμή τοπική αλλαγή που δεν επιβεβαιώθηκε ακόμα. */
-    if(!outboxIds.has(ch.entity_id)){
+    /* UI/IndexedDB: μόνο η επηρεασμένη εγγραφή. 6.7: η αλλαγή μπαίνει
+       ΠΑΝΤΑ στο UI (πριν, με εκκρεμή τοπική αλλαγή ο cursor προχωρούσε
+       και η απομακρυσμένη αλλαγή χανόταν για πάντα)· τα τοπικά
+       εκκρεμή πεδία κρατιούνται από πάνω μέχρι το ack. */
+    {
       const client=pbToClient(Object.assign({id:ch.entity_id,rev:ch.rev_after,done,
         deleted:!!ch.deleted_after},fields,
         {reminder_at:fields.reminder_at,my_day_date:fields.my_day_date,sort_order:fields.sort_order}),names);
       const i=tasks.findIndex(t=>t.id===ch.entity_id);
-      if(i>=0)tasks[i]=Object.assign({},tasks[i],client);else tasks.push(client);
+      if(i>=0){
+        const local=tasks[i];
+        const merged=Object.assign({},local,client);
+        if(outboxIds.has(ch.entity_id)&&prev){
+          const localDiff=pbDiffFields(pbFieldsOf(local,fields.list_id),prev.fields);
+          const back=pbToClient(Object.assign({},fields,localDiff,
+            {id:ch.entity_id,reminder_at:(localDiff.reminder_at!==undefined?localDiff.reminder_at:fields.reminder_at),
+             my_day_date:(localDiff.my_day_date!==undefined?localDiff.my_day_date:fields.my_day_date),
+             sort_order:(localDiff.sort_order!==undefined?localDiff.sort_order:fields.sort_order)}),names);
+          for(const k of ["title","due","list","category","sos","notes","steps","repeat","reminder","myDayDate","myDay","archived","order"])
+            if(JSON.stringify(back[k])!==JSON.stringify(client[k]))merged[k]=back[k];
+          merged.done=local.done;merged.deleted=local.deleted;
+        }
+        tasks[i]=merged;
+      }else tasks.push(client);
     }
     affected++;
   }
   return affected;
 }
-async function pbSync(url,key){
+async function pbSync(url,key,recovered){
   const base=pbBase(url);
   const headers={"Content-Type":"application/json","X-UpScale-Token":key};
   let c=pbConfirmed();
   if(!c||!c.tasks)c=await pbSnapshotInit(base,headers);
   const pending=selectDeltaChanges(tasks,outboxIds);
-  const ops=[],sent=[];
+  const ops=[],sentOpIds=new Map();
+  const noteSent=(t,opId)=>{if(!sentOpIds.has(t.id))sentOpIds.set(t.id,[]);sentOpIds.get(t.id).push(opId)};
   for(const t of pending){
     const lid=await pbListId(t.list||"Εργασίες");
     if(!c.lists[lid]){
@@ -3011,51 +3034,78 @@ async function pbSync(url,key){
     const fields=pbFieldsOf(t,lid);
     const diff=prev?pbDiffFields(fields,prev.fields):fields;
     let baseRev=prev?prev.rev:0, sentOp=false;
+    const baseOpId=outboxOps.get(t.id)||newOpId();
+    outboxOps.set(t.id,baseOpId);
     if(!prev||Object.keys(diff).length){
-      ops.push({opId:outboxOps.get(t.id)||newOpId(),kind:prev?"update":"create",
+      ops.push({opId:baseOpId,kind:prev?"update":"create",
         entity:"task",entityId:t.id,baseRev,fields:diff});
-      baseRev++;sentOp=true;
+      noteSent(t,baseOpId);baseRev++;sentOp=true;
     }
     if(t.done&&!(prev&&prev.done)){
-      ops.push({opId:newOpId(),kind:"complete",suppressOccurrence:true,entity:"task",
-        entityId:t.id,baseRev,fields:{}});baseRev++;sentOp=true;
+      /* 6.7: σταθερό opId από το outbox, αλλιώς το ack δεν ταίριαζε
+         ποτέ και η ολοκλήρωση ξαναστελνόταν σε κάθε sync. */
+      ops.push({opId:baseOpId+":complete",kind:"complete",suppressOccurrence:true,entity:"task",
+        entityId:t.id,baseRev,fields:{}});noteSent(t,baseOpId+":complete");baseRev++;sentOp=true;
     }
     if(t.deleted&&!(prev&&prev.deleted)){
-      ops.push({opId:newOpId(),kind:"delete",entity:"task",entityId:t.id,baseRev,fields:{}});
-      sentOp=true;
+      ops.push({opId:baseOpId+":delete",kind:"delete",entity:"task",entityId:t.id,baseRev,fields:{}});
+      noteSent(t,baseOpId+":delete");sentOp=true;
     }
-    if(sentOp)sent.push(t);
-    else{outboxIds.delete(t.id);outboxOps.delete(t.id)} /* καμία πραγματική αλλαγή */
+    if(!sentOp){outboxIds.delete(t.id);outboxOps.delete(t.id)} /* καμία πραγματική αλλαγή */
   }
-  /* Ένα αίτημα ανά batch: ops πάνω (μόνο αλλαγμένα πεδία) και changes
-     κάτω μόνο μετά τον cursor. Χωρίς αλλαγές: ops=[] και changes=[]. */
-  const ackedIds=[];let affected=0;
-  const batches=ops.length?ops:[];
-  for(let i=0;i<Math.max(1,batches.length);i+=50){
+  /* 6.7 drain: ops πάνω σε batches των 50, μετά άδεια αιτήματα μέχρι
+     να κατέβουν ΟΛΕΣ οι αλλαγές μετά τον cursor (πριν: ένα pull των
+     500 και τέλος, με πολλές αλλαγές το κινητό έμενε πίσω για πάντα
+     όσο ο άλλος έγραφε). Καμία αλλαγή = ένα αίτημα, μηδέν εγγραφές. */
+  const ackedIds=[],rejected=[];let affected=0,guard=0;
+  let batchIndex=0;
+  while(guard++<200){
+    const batch=ops.slice(batchIndex,batchIndex+50);batchIndex+=50;
     const r=await fetch(base+"/api/upscale/sync",{method:"POST",headers,
-      body:JSON.stringify({epoch:c.epoch,cursor:c.cursor,ops:batches.slice(i,i+50)})});
+      body:JSON.stringify({epoch:c.epoch,cursor:c.cursor,ops:batch})});
     if(r.status===409){ /* epoch άλλαξε: ανάκτηση με snapshot μία φορά */
-      c=await pbSnapshotInit(base,headers);return pbSync(url,key);
+      if(recovered)throw new Error("sync epoch");
+      c=await pbSnapshotInit(base,headers);return pbSync(url,key,true);
     }
     if(!r.ok)throw new Error("sync "+r.status);
     const data=await r.json();
+    /* Cursor μπροστά από τον server (άλλη/αναδημιουργημένη βάση):
+       καμία αλλαγή δεν θα κατέβει ποτέ, ανάκτηση με snapshot μία φορά. */
+    if(!recovered&&data.server_cursor!==undefined&&data.server_cursor!==null&&(c.cursor||0)>data.server_cursor){
+      c=await pbSnapshotInit(base,headers);return pbSync(url,key,true);
+    }
     for(const a of data.acked||[])ackedIds.push(a.opId);
-    if((data.rejected||[]).length)console.warn("pb rejected",data.rejected);
+    for(const a of data.rejected||[])rejected.push(a);
+    const got=(data.changes||[]).length;
     affected+=pbApplyChanges(c,data.changes||[]);
-    c.cursor=Math.max(c.cursor||0,data.cursor||0);
-    if(!ops.length)break;
+    const prevCursor=c.cursor||0;
+    c.cursor=Math.max(prevCursor,data.cursor||0);
+    const moreOps=batchIndex<ops.length;
+    if(!moreOps&&got<500)break;
+    if(!moreOps&&c.cursor===prevCursor)break; /* ασφάλεια βρόχου */
   }
   const ackedSet=new Set(ackedIds);
-  for(const t of sent)if(ackedSet.has(outboxOps.get(t.id))){
-    outboxIds.delete(t.id);outboxOps.delete(t.id);
+  for(const [id,ids] of sentOpIds)
+    if(ids.every(op=>ackedSet.has(op))){outboxIds.delete(id);outboxOps.delete(id)}
+  /* Heal: επιβεβαιωμένη εργασία που λείπει από το UI μπαίνει τώρα
+     (αλλαγές που είχαν εφαρμοστεί μόνο στο confirmed παλιότερα). */
+  const names=new Map(Object.entries(c.lists).map(([id,l])=>[id,l.name]));
+  for(const [id,ct] of Object.entries(c.tasks)){
+    if(ct.deleted||tasks.some(t=>t.id===id))continue;
+    tasks.push(pbToClient(Object.assign({id,rev:ct.rev,done:ct.done,deleted:false},ct.fields),names));
+    affected++;
   }
   pbSaveConfirmed(c);
   if(affected){
     normalizeAll();ensureListsFromTasks();
-    localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
+    try{localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks))}catch(e){}
     await persistLocalDb(false);render();
   }
   pbStartSse(base,key);
+  if(rejected.length){
+    console.warn("pb rejected",rejected);
+    throw new Error("rejected "+rejected.length+": "+(rejected[0].reason||""));
+  }
   return true;
 }
 
@@ -3447,7 +3497,7 @@ try{
 }catch(e){}
 backLog("back handlers installed plugin="+hasNativeBack);
 
-const APP_VERSION="6.6";
+const APP_VERSION="6.7";
 try{$("appVersionLine").textContent="Έκδοση "+APP_VERSION}catch(e){}
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
