@@ -825,7 +825,7 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
     <button id="homeSync" type="button" style="display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 12px;background:#e8efff;color:#2563eb;border:0;border-radius:10px;font-size:17px;font-weight:700;text-align:left">🔄 Συγχρονισμός</button>
     <div id="syncStatus"><span class="dot"></span><span id="syncStatusText">Συγχρονισμός…</span></div>
-    <div id="appVersionLine">Έκδοση 6.5</div>
+    <div id="appVersionLine">Έκδοση 6.6</div>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
@@ -1747,7 +1747,7 @@ $("confirmDelete").onclick=()=>{
   save();render();
 };
 $("deleteDialog").addEventListener("cancel",()=>{pendingDeleteId=null});
-/* Δεξί κλικ (και παρατεταμένο πάτημα στο κινητό): popup ενεργειών εργασίας */
+/* Δεξί κλικ desktop: popup ενεργειών εργασίας. Κινητό: κανένα μενού. */
 let ctxTaskId=null, selectedTaskId=null;
 function closeCtxMenu(){$("ctxMenu").hidden=true;$("ctxMenu").innerHTML="";ctxTaskId=null}
 function ctxItem(action,ico,label,extra=""){
@@ -3196,35 +3196,18 @@ setTimeout(()=>{try{scheduleNativeNotifications(false);initNativeNotifications()
 
 
 
-/* Δεξί κλικ σε σειρά εργασίας + παρατεταμένο πάτημα στο κινητό */
+/* Δεξί κλικ σε σειρά εργασίας: μόνο desktop.
+   Στο κινητό ΔΕΝ υπάρχει μενού ενεργειών (6.6): απλό πάτημα
+   ανοίγει την εργασία, παρατεταμένο πάτημα 350ms + κίνηση
+   μετακινεί τη σειρά. Το contextmenu του Android από long
+   press απλώς καταπίνεται, χωρίς popup. */
 $("tasks").addEventListener("contextmenu",e=>{
   const row=e.target.closest(".task[data-task-id]");
   if(!row)return;
   e.preventDefault();
+  if(window.matchMedia("(max-width:820px)").matches)return;
   openCtxMenu(row.dataset.taskId,e.clientX,e.clientY);
 });
-(function(){
-  let timer=null,startX=0,startY=0;
-  $("tasks").addEventListener("pointerdown",e=>{
-    if(e.pointerType!=="touch")return;
-    const row=e.target.closest(".task[data-task-id]");
-    if(!row||e.target.closest("button,input,label,a,.tag,.drag-handle"))return;
-    startX=e.clientX;startY=e.clientY;
-    clearTimeout(timer);
-    timer=setTimeout(()=>{
-      if(window.__draggingTask)return;
-      window.__suppressTaskClick=Date.now();
-      openCtxMenu(row.dataset.taskId,startX,startY);
-      if(navigator.vibrate)navigator.vibrate(15);
-    },900);
-  });
-  const cancel=()=>clearTimeout(timer);
-  $("tasks").addEventListener("pointermove",e=>{
-    if(Math.abs(e.clientX-startX)>10||Math.abs(e.clientY-startY)>10)cancel();
-  });
-  $("tasks").addEventListener("pointerup",cancel);
-  $("tasks").addEventListener("pointercancel",cancel);
-})();
 
 /* Σύρσιμο δεξιά σε εργασία (κινητό, 5.1): βάζει/βγάζει από τη
    Μέρα μου. Κατώφλι ~80px, ήλιος αποκαλύπτεται από πίσω, δόνηση,
@@ -3464,7 +3447,7 @@ try{
 }catch(e){}
 backLog("back handlers installed plugin="+hasNativeBack);
 
-const APP_VERSION="6.5";
+const APP_VERSION="6.6";
 try{$("appVersionLine").textContent="Έκδοση "+APP_VERSION}catch(e){}
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
