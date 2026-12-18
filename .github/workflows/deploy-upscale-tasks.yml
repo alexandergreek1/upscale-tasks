@@ -131,15 +131,17 @@ jobs:
       HEALTH_URL: https://tasks.upscalegroup.eu/api/health
       FRONTEND_URL: https://tasks.upscalegroup.eu/app/index.html
       DEPLOY_BACKEND: ${{ inputs.deploy_backend }}
+      CONFIRM: ${{ inputs.confirm }}
+      BACKEND_CONFIRM: ${{ inputs.backend_confirm }}
       DEPLOY_MECHANISM: /usr/local/sbin/upscale-tasks-deploy
     steps:
       - name: Confirm publish
         run: |
-          if [ "${{ inputs.confirm }}" != "PUBLISH" ]; then
+          if [ "$CONFIRM" != "PUBLISH" ]; then
             echo "::error::Confirmation missing. Re-run and type PUBLISH."
             exit 1
           fi
-          if [ "$DEPLOY_BACKEND" = "true" ] && [ "${{ inputs.backend_confirm }}" != "BACKEND" ]; then
+          if [ "$DEPLOY_BACKEND" = "true" ] && [ "$BACKEND_CONFIRM" != "BACKEND" ]; then
             echo "::error::Backend deployment needs backend_confirm=BACKEND. Frontend-only is the default."
             exit 1
           fi
@@ -195,7 +197,7 @@ jobs:
         run: |
           set -eu
           for v in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
-            if [ -z "$(eval echo \$$v)" ]; then
+            if [ -z "${!v:-}" ]; then
               echo "::error::Missing required GitHub Secret for $v (host key verification is mandatory, no fallback)."
               exit 1
             fi
