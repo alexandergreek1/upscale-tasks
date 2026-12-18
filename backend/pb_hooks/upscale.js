@@ -355,7 +355,9 @@ function pullChanges(app, since, limit) {
     changes.push({
       server_seq: cursor, entity: r.get("entity"), entity_id: r.get("entity_id"),
       op_id: r.get("op_id"), actor_id: r.get("actor_id"),
-      changed_fields: jsonField(r, "changed_fields", {}), snapshot: jsonField(r, "snapshot", null),
+      changed_fields: jsonField(r, "changed_fields", {}),
+      // Delta: full snapshot only on create (rev 1); updates carry changed fields only.
+      snapshot: (r.get("rev_after") || 0) <= 1 ? jsonField(r, "snapshot", null) : null,
       rev_after: r.get("rev_after"), deleted_after: !!r.get("deleted_after"),
       created_at: r.get("created_at"),
     });
