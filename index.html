@@ -781,6 +781,17 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
 .task.swipe-snap{transition:transform .18s ease}
 #tasks{position:relative}
 
+/* 6.8: δείκτης pull-down συγχρονισμού (μόνο κινητό) */
+#ptrIndicator{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 6px);
+  transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:999;
+  display:flex;align-items:center;gap:8px;background:#2f7d8c;color:#fff;
+  font-size:14px;font-weight:600;padding:8px 16px;border-radius:999px;
+  box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#ptrIndicator .ptr-arrow{display:inline-block;font-size:16px;line-height:1}
+#ptrIndicator.spinning .ptr-arrow{animation:ptrSpin .7s linear infinite}
+@keyframes ptrSpin{to{transform:rotate(360deg)}}
+@media(min-width:821px){#ptrIndicator{display:none}}
+
 /* 5.1: κινητό — χωρίς τεράστιο κενό πάνω, κύλιση που δεν κολλάει.
    Αιτία κενού: διπλό safe-area (body padding-top + panel padding-top).
    Τώρα μόνο το panel/aside μετράει safe-area + 8px, όπως η αρχική (4.8).
@@ -825,7 +836,7 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
     <button id="homeSync" type="button" style="display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 12px;background:#e8efff;color:#2563eb;border:0;border-radius:10px;font-size:17px;font-weight:700;text-align:left">🔄 Συγχρονισμός</button>
     <div id="syncStatus"><span class="dot"></span><span id="syncStatusText">Συγχρονισμός…</span></div>
-    <div id="appVersionLine">Έκδοση 6.7</div>
+    <div id="appVersionLine">Έκδοση 6.8</div>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
@@ -3326,6 +3337,93 @@ $("tasks").addEventListener("contextmenu",e=>{
   $("tasks").addEventListener("pointercancel",()=>cleanup(true));
 })();
 
+/* Pull-down συγχρονισμός (κινητό, 6.8): σε κάθε οθόνη λίστας,
+   τράβηγμα προς τα κάτω από την κορυφή = συγχρονισμός μόνο
+   αλλαγών (autoSync, delta όπως το κουμπί), με δείκτη πάνω.
+   Δεν πειράζει: κύλιση (μόνο όταν scrollTop=0), σύρσιμο σειράς
+   (κράτημα >300ms ή drag-active ακυρώνει), swipe δεξιά
+   (οριζόντια κίνηση ακυρώνει), απλό πάτημα (καμία κίνηση). */
+(function(){
+  const THRESHOLD=55; /* pull μετά την αντίσταση, ~100px δάχτυλο */
+  let ind=null,arrow=null,label=null;
+  function ensureInd(){
+    if(ind)return ind;
+    ind=document.createElement("div");ind.id="ptrIndicator";
+    ind.innerHTML='<span class="ptr-arrow">↓</span><span class="ptr-label">Τράβα για συγχρονισμό</span>';
+    document.body.appendChild(ind);
+    arrow=ind.querySelector(".ptr-arrow");label=ind.querySelector(".ptr-label");
+    return ind;
+  }
+  function show(pull,ready){
+    ensureInd();
+    ind.classList.remove("spinning");
+    ind.style.transition="none";
+    ind.style.transform="translate(-50%,"+Math.min(pull,110)+"px)";
+    ind.style.opacity=String(Math.min(1,pull/36));
+    arrow.style.transform="rotate("+(ready?180:Math.min(180,pull*3))+"deg)";
+    label.textContent=ready?"Άφησε για συγχρονισμό":"Τράβα για συγχρονισμό";
+  }
+  function hide(){
+    if(!ind)return;
+    ind.classList.remove("spinning");
+    ind.style.transition="transform .18s ease,opacity .18s ease";
+    ind.style.transform="translate(-50%,0)";ind.style.opacity="0";
+  }
+  async function refresh(){
+    ensureInd();
+    ind.classList.add("spinning");
+    ind.style.transition="transform .18s ease,opacity .18s ease";
+    ind.style.transform="translate(-50%,64px)";ind.style.opacity="1";
+    arrow.style.transform="";label.textContent="Συγχρονισμός…";
+    const t0=Date.now();
+    try{await autoSync()}catch(e){}
+    setTimeout(hide,Math.max(0,600-(Date.now()-t0)));
+  }
+  function attach(el){
+    if(!el)return;
+    let startX=0,startY=0,startT=0,active=false,dead=false,pull=0;
+    el.addEventListener("touchstart",e=>{
+      active=false;dead=false;pull=0;
+      if(e.touches.length!==1)return;
+      if(!window.matchMedia("(max-width:820px)").matches)return;
+      if(el.scrollTop>0)return;
+      const bc=document.body.classList;
+      if(bc.contains("drag-active")||bc.contains("detail-open")||
+         bc.contains("suggest-open")||bc.contains("search-open"))return;
+      if(e.target.closest("input,select,textarea"))return;
+      startX=e.touches[0].clientX;startY=e.touches[0].clientY;startT=Date.now();
+      active=true;
+    },{passive:true});
+    el.addEventListener("touchmove",e=>{
+      if(!active||dead)return;
+      if(e.touches.length!==1){dead=true;hide();return}
+      if(document.body.classList.contains("drag-active")){dead=true;hide();return}
+      const dx=e.touches[0].clientX-startX,dy=e.touches[0].clientY-startY;
+      if(dy<=0){if(pull>0){pull=0;hide()}return}
+      if(Math.abs(dx)>24&&Math.abs(dx)>dy){dead=true;hide();return}
+      if(el.scrollTop>0){dead=true;hide();return}
+      if(pull===0&&Date.now()-startT>300&&dy<24){dead=true;return}
+      pull=dy*0.55;
+      if(dy>10&&e.cancelable)e.preventDefault();
+      show(pull,pull>=THRESHOLD);
+    },{passive:false});
+    el.addEventListener("touchend",()=>{
+      if(!active)return;
+      const doSync=!dead&&pull>=THRESHOLD;
+      active=false;pull=0;
+      if(doSync){
+        window.__suppressTaskClick=Date.now();
+        if(navigator.vibrate)navigator.vibrate(15);
+        refresh();
+      }else hide();
+    },{passive:true});
+    el.addEventListener("touchcancel",()=>{active=false;pull=0;hide()},{passive:true});
+  }
+  attach(document.querySelector(".panel"));
+  attach(document.querySelector("aside#home"));
+  window.__ptrRefresh=refresh;
+})();
+
 
 /* Λογαριασμός + ρυθμίσεις (4.9): πάτημα avatar/ονόματος ανοίγει
    οθόνη σαν Microsoft. Ένας λογαριασμός συγχρονισμού υπάρχει:
@@ -3497,7 +3595,7 @@ try{
 }catch(e){}
 backLog("back handlers installed plugin="+hasNativeBack);
 
-const APP_VERSION="6.7";
+const APP_VERSION="6.8";
 try{$("appVersionLine").textContent="Έκδοση "+APP_VERSION}catch(e){}
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
