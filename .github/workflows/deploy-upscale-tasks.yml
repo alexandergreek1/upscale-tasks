@@ -163,6 +163,7 @@ jobs:
           node scripts/test-notifications.js
           node scripts/test-mobile-context-menu.js
           node scripts/test-two-client-delta.js
+          node scripts/test-pull-refresh.js
 
       - name: Backend migration compatibility check (backend deploys only)
         if: inputs.deploy_backend
