@@ -699,7 +699,7 @@ body.search-open #searchView{display:flex}
 /* 4.8: αρχική κινητού όπως Microsoft — προφίλ αμέσως κάτω από status bar */
 @media(max-width:820px){
   body.home{padding-top:0}
-  body.home aside{padding:calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 90px)}
+  body.home aside{padding:calc(max(env(safe-area-inset-top),24px) + 8px) 8px calc(env(safe-area-inset-bottom) + 90px)}
   body.home .profile{gap:10px;margin:0 6px 10px;min-height:40px}
   body.home .avatar{width:40px;height:40px;font-size:15px;background:#2b88d8}
   body.home .pname{font-size:17px;line-height:1.2;font-weight:700}
@@ -782,7 +782,7 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
 #tasks{position:relative}
 
 /* 6.8: δείκτης pull-down συγχρονισμού (μόνο κινητό) */
-#ptrIndicator{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 6px);
+#ptrIndicator{position:fixed;left:50%;top:calc(max(env(safe-area-inset-top),24px) + 6px);
   transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:999;
   display:flex;align-items:center;gap:8px;background:#2f7d8c;color:#fff;
   font-size:14px;font-weight:600;padding:8px 16px;border-radius:999px;
@@ -806,7 +806,9 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
     touch-action:pan-y;scrollbar-width:none}
   aside::-webkit-scrollbar,.panel::-webkit-scrollbar{display:none}
-  .panel{padding-top:calc(env(safe-area-inset-top) + 8px);
+  /* 6.9: η ώρα της μπάρας κατάστασης έπεφτε πάνω στην ημερομηνία όταν
+     το safe-area έδινε 0 στο WebView· ελάχιστο ύψος μπάρας 24px. */
+  .panel{padding-top:calc(max(env(safe-area-inset-top),24px) + 8px);
     padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
   #tasks{touch-action:pan-y}
   .task,.task .body,.task .title,.drag-handle{touch-action:pan-y}
@@ -836,7 +838,7 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
     <button class="ghost small" id="newList" type="button" style="margin-top:10px">+ Νέα λίστα</button>
     <button id="homeSync" type="button" style="display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 12px;background:#e8efff;color:#2563eb;border:0;border-radius:10px;font-size:17px;font-weight:700;text-align:left">🔄 Συγχρονισμός</button>
     <div id="syncStatus"><span class="dot"></span><span id="syncStatusText">Συγχρονισμός…</span></div>
-    <div id="appVersionLine">Έκδοση 6.8</div>
+    <div id="appVersionLine">Έκδοση 6.9</div>
     <p class="status" id="status"></p>
   </aside>
   <section class="panel">
@@ -967,9 +969,9 @@ body[data-theme="dark"] .set-btn{background:#333;color:#6cb8f5}
 
 <dialog id="syncDialog">
   <h2>Συγχρονισμός κινητού και υπολογιστή</h2>
-  <p>Στη δοκιμαστική έκδοση οι δουλειές μένουν σε αυτή τη συσκευή. Για κοινές δουλειές παντού, συνδέουμε την εφαρμογή με το Google Sheet σου, ώστε να τις βλέπει και η Μουσίτσα.</p>
+  <p>Κοινές δουλειές σε κινητό, υπολογιστή και agents: σύνδεση με τη νέα βάση <strong>tasks.upscalegroup.eu</strong>. Η παλιά σύνδεση Google Sheet δεν ισχύει πια.</p>
   <label>Διεύθυνση σύνδεσης <small>Τη βάζουμε μαζί, μία φορά σε κάθε συσκευή.</small>
-    <input id="syncUrl" placeholder="https://…">
+    <input id="syncUrl" placeholder="https://tasks.upscalegroup.eu">
   </label>
   <label>Κλειδί <small>Μένει μόνο στη συσκευή σου.</small>
     <input id="syncKey" type="password" autocomplete="off">
@@ -2907,6 +2909,27 @@ async function postSync(url,payload){
    (ή περιέχει /api/upscale). Το κλειδί είναι το actor token της συσκευής.
    Offline: οι αλλαγές μένουν στο IndexedDB outbox και ανεβαίνουν μόνες τους. */
 function isPocketBaseSync(url){return /tasks\.upscalegroup\.eu|\/api\/upscale/.test(url||"")}
+/* 6.9 ΡΙΖΑ του «δεν βλέπω τη νέα εργασία στο κινητό»: το κινητό είχε
+   κρατήσει από την 5.7 την παλιά σύνδεση Apps Script/Google Sheet και
+   συγχρόνιζε σιωπηλά με την παλιά βάση, ενώ PC/agent γράφουν στη νέα
+   (PocketBase). Η παλιά σύνδεση πλέον ΔΕΝ συγχρονίζει και ΔΕΝ δείχνει
+   ψεύτικο «Συγχρονίστηκε»· οι τοπικές εργασίες μένουν ασφαλείς. */
+function isLegacySheetSync(url){return /script\.google\.com/.test(url||"")}
+function pbOutboxIdb(ids,put){
+  try{
+    if(typeof idbReady==="undefined"||!idbReady||typeof idb==="undefined"||!idb||!ids.length)return;
+    idbWriteChain=idbWriteChain.then(()=>new Promise(resolve=>{
+      try{
+        const tx=idb.transaction("outbox","readwrite"),os=tx.objectStore("outbox");
+        for(const id of ids){
+          if(put)os.put({id,opId:outboxOps.get(id)||newOpId(),updatedAt:Date.now(),queuedAt:Date.now()});
+          else os.delete(id);
+        }
+        tx.oncomplete=()=>resolve();tx.onerror=()=>resolve();tx.onabort=()=>resolve();
+      }catch(e){resolve()}
+    }));
+  }catch(e){}
+}
 function pbBase(url){try{return new URL(url).origin}catch(e){return String(url).replace(/\/api\/upscale.*$/,"").replace(/\/$/,"")}}
 async function pbListId(name){
   const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("upscale-list|"+String(name||"Εργασίες").trim()));
@@ -2968,12 +2991,32 @@ async function pbSnapshotInit(base,headers){
   for(const t of snap.tasks||[])c.tasks[t.id]={rev:t.rev,done:!!t.done,deleted:!!t.deleted,
     fields:pbFieldsOf(pbToClient(t,new Map((snap.lists||[]).map(l=>[l.id,l.name]))),t.list_id)};
   pbSaveConfirmed(c);
-  /* Πρώτη συσκευή: τοπικές εκκρεμείς δεν χάνονται, οι υπόλοιπες
-     αντικαθίστανται από το snapshot μία φορά. */
+  /* Πρώτη σύνδεση με τη νέα βάση: τοπικές εργασίες που ΔΕΝ υπάρχουν
+     στη βάση (π.χ. γράφτηκαν στο κινητό όσο συγχρόνιζε με το παλιό
+     Sheet) διασώζονται και ανεβαίνουν· τοπική ολοκλήρωση/διαγραφή
+     νεότερη από τη βάση κρατιέται και ανεβαίνει. Τα υπόλοιπα πεδία
+     παίρνουν την εκδοχή της βάσης, καμία παλιά τοπική δεν την πατάει. */
   const names=new Map((snap.lists||[]).map(l=>[l.id,l.name]));
   const remote=(snap.tasks||[]).map(t=>pbToClient(t,names));
-  const pendingLocal=tasks.filter(t=>outboxIds.has(t.id)&&!remote.some(x=>x.id===t.id));
-  tasks=mergeTasks(pendingLocal,remote);
+  const remoteById=new Map(remote.map(t=>[t.id,t]));
+  const rescue=[],rescueIds=[];
+  for(const local of tasks||[]){
+    if(!local||!local.id)continue;
+    const rt=remoteById.get(local.id);
+    if(!rt){
+      if(local.deleted)continue;
+      rescue.push(local);rescueIds.push(local.id);
+    }else if((!!local.done!==!!rt.done||!!local.deleted!==!!rt.deleted)
+        &&(local.updatedAt||0)>(rt.updatedAt||0)){
+      rt.done=!!local.done;rt.deleted=!!local.deleted;rescueIds.push(local.id);
+    }
+  }
+  for(const id of rescueIds){
+    outboxIds.add(id);
+    if(!outboxOps.has(id))outboxOps.set(id,newOpId());
+  }
+  if(rescueIds.length)pbOutboxIdb(rescueIds,true);
+  tasks=mergeTasks(rescue,remote);
   normalizeAll();ensureListsFromTasks();
   localStorage.setItem("alex-todo-tasks",JSON.stringify(tasks));
   await persistLocalDb(false);render();
@@ -3062,13 +3105,13 @@ async function pbSync(url,key,recovered){
       ops.push({opId:baseOpId+":delete",kind:"delete",entity:"task",entityId:t.id,baseRev,fields:{}});
       noteSent(t,baseOpId+":delete");sentOp=true;
     }
-    if(!sentOp){outboxIds.delete(t.id);outboxOps.delete(t.id)} /* καμία πραγματική αλλαγή */
+    if(!sentOp){outboxIds.delete(t.id);outboxOps.delete(t.id);pbOutboxIdb([t.id],false)} /* καμία πραγματική αλλαγή */
   }
   /* 6.7 drain: ops πάνω σε batches των 50, μετά άδεια αιτήματα μέχρι
      να κατέβουν ΟΛΕΣ οι αλλαγές μετά τον cursor (πριν: ένα pull των
      500 και τέλος, με πολλές αλλαγές το κινητό έμενε πίσω για πάντα
      όσο ο άλλος έγραφε). Καμία αλλαγή = ένα αίτημα, μηδέν εγγραφές. */
-  const ackedIds=[],rejected=[];let affected=0,guard=0;
+  const ackedIds=[],rejected=[];let affected=0,guard=0,lastServerCursor=null;
   let batchIndex=0;
   while(guard++<200){
     const batch=ops.slice(batchIndex,batchIndex+50);batchIndex+=50;
@@ -3085,6 +3128,7 @@ async function pbSync(url,key,recovered){
     if(!recovered&&data.server_cursor!==undefined&&data.server_cursor!==null&&(c.cursor||0)>data.server_cursor){
       c=await pbSnapshotInit(base,headers);return pbSync(url,key,true);
     }
+    if(data.server_cursor!==undefined&&data.server_cursor!==null)lastServerCursor=data.server_cursor;
     for(const a of data.acked||[])ackedIds.push(a.opId);
     for(const a of data.rejected||[])rejected.push(a);
     const got=(data.changes||[]).length;
@@ -3095,9 +3139,14 @@ async function pbSync(url,key,recovered){
     if(!moreOps&&got<500)break;
     if(!moreOps&&c.cursor===prevCursor)break; /* ασφάλεια βρόχου */
   }
-  const ackedSet=new Set(ackedIds);
+  if(lastServerCursor!==null&&(c.cursor||0)<lastServerCursor)
+    throw new Error("delta incomplete: cursor "+(c.cursor||0)+" < server "+lastServerCursor);
+  const ackedSet=new Set(ackedIds),clearedIds=[];
   for(const [id,ids] of sentOpIds)
-    if(ids.every(op=>ackedSet.has(op))){outboxIds.delete(id);outboxOps.delete(id)}
+    if(ids.every(op=>ackedSet.has(op))){outboxIds.delete(id);outboxOps.delete(id);clearedIds.push(id)}
+  /* 6.9: το ack καθαρίζει και το IndexedDB outbox, αλλιώς μετά από
+     επανεκκίνηση οι ίδιες εργασίες ξαναμπαιναν στην ουρά. */
+  if(clearedIds.length)pbOutboxIdb(clearedIds,false);
   /* Heal: επιβεβαιωμένη εργασία που λείπει από το UI μπαίνει τώρα
      (αλλαγές που είχαν εφαρμοστεί μόνο στο confirmed παλιότερα). */
   const names=new Map(Object.entries(c.lists).map(([id,l])=>[id,l.name]));
@@ -3125,6 +3174,11 @@ async function autoSync(forceFull=false){
   const url=localStorage.getItem("alex-todo-sync-url"),key=localStorage.getItem("alex-todo-sync-key");
   if(!url){setSyncStatus("err","Δεν έχει ρυθμιστεί συγχρονισμός");return false}
   if(!navigator.onLine){setSyncStatus("err","Χωρίς σύνδεση, θα συγχρονιστεί μόνος του");return false}
+  if(isLegacySheetSync(url)){
+    setSyncStatus("err","Παλιά σύνδεση Sheet — σύνδεσε τη νέα βάση");
+    $("status").textContent="Αυτή η συσκευή συγχρονίζει ακόμα με την παλιά βάση (Google Sheet), γι' αυτό δεν βλέπει τις νέες εργασίες. Πάτα Συγχρονισμός και βάλε τη σύνδεση tasks.upscalegroup.eu. Οι εργασίες σου εδώ είναι ασφαλείς και θα ανέβουν στη νέα βάση. 💖";
+    return false;
+  }
   if(syncInFlight){syncQueued=true;return false}
   syncInFlight=true;
   setSyncStatus("busy","Συγχρονισμός…");
@@ -3133,7 +3187,11 @@ async function autoSync(forceFull=false){
     try{pbOk=await pbSync(url,key);
       const now=new Date(),hh=String(now.getHours()).padStart(2,"0"),mm=String(now.getMinutes()).padStart(2,"0");
       setSyncStatus("ok","Συγχρονίστηκε "+hh+":"+mm);$("status").textContent="Συγχρονισμένο. 💖";
-    }catch(e){setSyncStatus("err","Χωρίς σύνδεση τώρα, θα συγχρονιστεί μόνος του");
+    }catch(e){
+      if(String(e&&e.message||"").startsWith("rejected")){
+        setSyncStatus("err","Κάποιες αλλαγές απορρίφθηκαν από τη βάση");
+        $("status").textContent="Κάποιες αλλαγές δεν έγιναν δεκτές από τη βάση και μένουν εδώ σε αναμονή. Μην τις διαγράψεις, πες το στη Τζέσικα. 💖";
+      }else setSyncStatus("err","Χωρίς σύνδεση τώρα, θα συγχρονιστεί μόνος του");
       clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(()=>autoSync(),5000)}
     finally{syncInFlight=false;
       if(syncQueued){syncQueued=false;clearTimeout(window.__syncTimer);window.__syncTimer=setTimeout(()=>autoSync(),800)}}
@@ -3595,7 +3653,7 @@ try{
 }catch(e){}
 backLog("back handlers installed plugin="+hasNativeBack);
 
-const APP_VERSION="6.8";
+const APP_VERSION="6.9";
 try{$("appVersionLine").textContent="Έκδοση "+APP_VERSION}catch(e){}
 const versionNewer=(a,b)=>{const pa=String(a).split(".").map(n=>parseInt(n,10)||0),pb=String(b).split(".").map(n=>parseInt(n,10)||0);for(let i=0;i<Math.max(pa.length,pb.length);i++){if((pa[i]||0)>(pb[i]||0))return true;if((pa[i]||0)<(pb[i]||0))return false}return false};
 fetch("https://alexandergreek1.github.io/upscale-tasks/version.json?t="+Date.now(),{cache:"no-store"})
